@@ -19,7 +19,7 @@ jobs:
           distribution: 'temurin'
           java-version: '21'
 
-      - name: Prepare Keystore and Env
+      - name: Prepare Keystore, Env and Firebase Resources
         run: |
           if [ ! -f debug.keystore ]; then
             keytool -genkey -v -keystore debug.keystore -storepass android -alias androiddebugkey -keypass android -keyalg RSA -keysize 2048 -validity 10000 -dname "CN=Android Debug,O=Android,C=US"
@@ -27,6 +27,17 @@ jobs:
           if [ ! -f .env ] && [ -f .env.example ]; then
             cp .env.example .env
           fi
+          mkdir -p app/src/main/res/values
+          cat << 'EOF' > app/src/main/res/values/firebase_fallback.xml
+          <?xml version="1.0" encoding="utf-8"?>
+          <resources>
+              <string name="default_web_client_id" translatable="false">https://googleusercontent.com</string>
+              <string name="gcm_defaultSenderId" translatable="false">000000000000</string>
+              <string name="google_api_key" translatable="false">AIzaSyDummyKeyForBuild1234567890</string>
+              <string name="google_app_id" translatable="false">1:000000000000:android:0000000000000000</string>
+              <string name="project_id" translatable="false">vexlink-placeholder</string>
+          </resources>
+          EOF
 
       - name: Setup Gradle
         uses: gradle/actions/setup-gradle@v4
@@ -35,10 +46,11 @@ jobs:
         run: chmod +x gradlew
 
       - name: Build Debug APK
-        run: ./gradlew assembleDebug --no-configuration-cache --stacktrace
+        run: ./gradlew assembleDebug --no-configuration-cache
 
       - name: Upload APK Artifact
         uses: actions/upload-artifact@v4
         with:
           name: VexLink-Debug-APK
           path: app/build/outputs/apk/debug/app-debug.apk
+
