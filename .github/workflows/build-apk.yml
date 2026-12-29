@@ -39,3 +39,4 @@ jobs:
         with:
           name: VexLink-Debug-APK
           path: app/build/outputs/apk/debug/app-debug.apk
+
