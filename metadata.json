@@ -1,0 +1,6 @@
+{
+  "name": "VexLink",
+  "description": "Tienda de APKs y red social de creadores con perfiles editables, insignias, publicador completo, reseñas comunitarias y workflow de GitHub Actions.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

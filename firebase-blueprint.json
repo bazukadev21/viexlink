@@ -1,0 +1,100 @@
+{
+  "entities": {
+    "UserProfile": {
+      "title": "UserProfile",
+      "description": "Public creator profile for VexLink without PII such as email or phone.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string", "description": "Firebase Auth UID matching document ID." },
+        "displayName": { "type": "string", "description": "Public creator display name (1-50 chars)." },
+        "bio": { "type": "string", "description": "Short creator biography (max 240 chars)." },
+        "photoUrl": { "type": "string", "description": "Optional remote avatar URL." },
+        "photoBase64": { "type": "string", "description": "Compressed JPEG avatar thumbnail in Base64." },
+        "badges": { "type": "array", "description": "List of active badge keys (max 6)." },
+        "publicProfile": { "type": "boolean", "description": "Whether the creator card is discoverable." },
+        "publishedCount": { "type": "integer", "description": "Count of published APKs." },
+        "downloadsCount": { "type": "integer", "description": "Total downloads received across APKs." },
+        "createdAt": { "type": "string", "format": "date-time", "description": "Server timestamp on creation." },
+        "updatedAt": { "type": "string", "format": "date-time", "description": "Server timestamp on update." }
+      },
+      "required": ["userId", "displayName", "badges", "publicProfile", "publishedCount", "downloadsCount", "createdAt"]
+    },
+    "UserInstall": {
+      "title": "UserInstall",
+      "description": "Tracks an APK installed or downloaded by a user.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string", "description": "Owner Firebase Auth UID." },
+        "appId": { "type": "string", "description": "Target APK identifier." },
+        "appTitle": { "type": "string", "description": "Title snapshot of the APK." },
+        "version": { "type": "string", "description": "Installed version label." },
+        "installedAt": { "type": "string", "format": "date-time", "description": "Server timestamp of installation." }
+      },
+      "required": ["userId", "appId", "appTitle", "version", "installedAt"]
+    },
+    "VexApp": {
+      "title": "VexApp",
+      "description": "Community-published APK listing on VexLink.",
+      "type": "object",
+      "properties": {
+        "authorId": { "type": "string", "description": "Publisher Firebase Auth UID." },
+        "authorName": { "type": "string", "description": "Publisher display name snapshot." },
+        "authorPhotoBase64": { "type": "string", "description": "Optional compressed publisher avatar." },
+        "authorBadges": { "type": "array", "description": "Publisher badges snapshot (max 6)." },
+        "title": { "type": "string", "description": "APK title (2-60 chars)." },
+        "version": { "type": "string", "description": "Version tag (1-24 chars)." },
+        "category": { "type": "string", "description": "Store category name." },
+        "description": { "type": "string", "description": "App description (5-1200 chars)." },
+        "apkUrl": { "type": "string", "description": "Optional external download link." },
+        "apkFileName": { "type": "string", "description": "Optional attached APK filename metadata." },
+        "apkSizeLabel": { "type": "string", "description": "Optional formatted APK size label." },
+        "iconBase64": { "type": "string", "description": "Optional compressed app icon Base64." },
+        "screenshotsBase64": { "type": "array", "description": "Up to 3 compressed screenshot thumbnails in Base64." },
+        "presetBannerKey": { "type": "string", "description": "Optional bundled banner artwork key." },
+        "downloadCount": { "type": "integer", "description": "Total community downloads." },
+        "ratingAvg": { "type": "number", "description": "Average review rating (0-5)." },
+        "reviewCount": { "type": "integer", "description": "Total review count." },
+        "featured": { "type": "boolean", "description": "Featured card flag." },
+        "status": { "type": "string", "enum": ["active", "archived"], "description": "Listing visibility status." },
+        "createdAt": { "type": "string", "format": "date-time", "description": "Server timestamp on creation." },
+        "updatedAt": { "type": "string", "format": "date-time", "description": "Server timestamp on update." }
+      },
+      "required": ["authorId", "authorName", "authorBadges", "title", "version", "category", "description", "downloadCount", "ratingAvg", "reviewCount", "featured", "status", "createdAt"]
+    },
+    "AppReview": {
+      "title": "AppReview",
+      "description": "Community review and star rating for a published APK.",
+      "type": "object",
+      "properties": {
+        "appId": { "type": "string", "description": "Parent APK document ID." },
+        "authorId": { "type": "string", "description": "Reviewer Firebase Auth UID." },
+        "authorName": { "type": "string", "description": "Reviewer display name snapshot." },
+        "authorPhotoBase64": { "type": "string", "description": "Optional compressed reviewer avatar." },
+        "authorBadges": { "type": "array", "description": "Reviewer badges snapshot (max 6)." },
+        "rating": { "type": "integer", "description": "Rating from 1 to 5 stars." },
+        "comment": { "type": "string", "description": "Review text (1-600 chars)." },
+        "createdAt": { "type": "string", "format": "date-time", "description": "Server timestamp on creation." },
+        "updatedAt": { "type": "string", "format": "date-time", "description": "Server timestamp on update." }
+      },
+      "required": ["appId", "authorId", "authorName", "authorBadges", "rating", "comment", "createdAt"]
+    }
+  },
+  "firestore": {
+    "/users/{userId}": {
+      "schema": { "$ref": "#/entities/UserProfile" },
+      "description": "Public creator profiles indexed by Firebase Auth UID."
+    },
+    "/users/{userId}/installs/{appId}": {
+      "schema": { "$ref": "#/entities/UserInstall" },
+      "description": "Private per-user install and download history."
+    },
+    "/apps/{appId}": {
+      "schema": { "$ref": "#/entities/VexApp" },
+      "description": "Community-published APK store listings."
+    },
+    "/apps/{appId}/reviews/{reviewId}": {
+      "schema": { "$ref": "#/entities/AppReview" },
+      "description": "Community reviews and ratings attached to an APK listing."
+    }
+  }
+}

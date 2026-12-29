@@ -1,0 +1,352 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // Global default-deny safety net
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // Core primitives
+    function isValidId(id) {
+      return id is string && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+    function incoming() {
+      return request.resource.data;
+    }
+    function existing() {
+      return resource.data;
+    }
+    function isSignedIn() {
+      return request.auth != null;
+    }
+    // Exclusive Founder/CEO check: strictly tied to verified admin email
+    function isFounderAdmin() {
+      return isSignedIn() &&
+             request.auth.token.email == 'bazukadev21@gmail.com' &&
+             request.auth.token.email_verified == true;
+    }
+    function isValidBadges(list) {
+      return list is list &&
+             list.size() <= 9 &&
+             list.hasOnly([
+               'FOUNDER_CEO', 'COLABORADOR_OFICIAL', 'CREADOR_CONTENIDO',
+               'VERIFICADO', 'AFILIADO', 'CREATOR_APK', 'BETA_TESTER',
+               'TOP_CREADOR', 'APK_INNOVATOR'
+             ]) &&
+             (!list.hasAny(['FOUNDER_CEO', 'COLABORADOR_OFICIAL']) || isFounderAdmin());
+    }
+    function isValidBannerKey(key) {
+      return key is string &&
+             key in ['obsidian', 'aurora', 'nebula', 'emerald_pulse', 'gold_throne', 'supernova'];
+    }
+    function isValidAvatarEffectKey(key) {
+      return key is string &&
+             key in ['none', 'neon_ring', 'star_orbit', 'plasma_aura', 'cyber_glitch', 'founder_crown'];
+    }
+    function isValidNameplateKey(key) {
+      return key is string &&
+             key in ['none', 'cyber_tech_red', 'cyber_tech_cyan', 'galaxy', 'blue_fire', 'founder_prism'] &&
+             (key != 'founder_prism' || isFounderAdmin());
+    }
+    function isValidAvatarFrameKey(key) {
+      return key is string &&
+             key in ['none', 'snowman', 'star_orbit', 'crimson_star', 'thorns', 'gothic_wings', 'dragon'];
+    }
+
+    function isValidTikTokUrl(url) {
+      return url is string && url.size() <= 240 &&
+             (url == '' || url.matches('^https://(www\\.|m\\.|vm\\.|vt\\.)?tiktok\\.com/.*'));
+    }
+    function isValidYouTubeUrl(url) {
+      return url is string && url.size() <= 240 &&
+             (url == '' || url.matches('^https://(www\\.|m\\.)?(youtube\\.com|youtu\\.be)/.*'));
+    }
+
+    // Validation Blueprint: Public Creator Profile
+    function isValidUserProfile(data) {
+      return data.userId is string && data.userId.size() >= 1 && data.userId.size() <= 128 &&
+             (!('publicId' in data) || (data.publicId is string && data.publicId.size() <= 24)) &&
+             data.displayName is string && data.displayName.size() >= 1 && data.displayName.size() <= 50 &&
+             (!('bio' in data) || (data.bio is string && data.bio.size() <= 240)) &&
+             (!('photoUrl' in data) || (data.photoUrl is string && data.photoUrl.size() <= 500)) &&
+             (!('photoBase64' in data) || (data.photoBase64 is string && data.photoBase64.size() <= 120000)) &&
+             (!('bannerKey' in data) || isValidBannerKey(data.bannerKey)) &&
+             (!('avatarEffectKey' in data) || isValidAvatarEffectKey(data.avatarEffectKey)) &&
+             (!('avatarFrameKey' in data) || isValidAvatarFrameKey(data.avatarFrameKey)) &&
+             (!('nameplateKey' in data) || isValidNameplateKey(data.nameplateKey)) &&
+             (!('tiktokUrl' in data) || isValidTikTokUrl(data.tiktokUrl)) &&
+             (!('youtubeUrl' in data) || isValidYouTubeUrl(data.youtubeUrl)) &&
+             (!('ownedBannerKeys' in data) || (data.ownedBannerKeys is list && data.ownedBannerKeys.size() <= 12)) &&
+             (!('ownedEffectKeys' in data) || (data.ownedEffectKeys is list && data.ownedEffectKeys.size() <= 12)) &&
+             (!('unlockedFrameKeys' in data) || (data.unlockedFrameKeys is list && data.unlockedFrameKeys.size() <= 12)) &&
+             (!('unlockedNameplateKeys' in data) || (data.unlockedNameplateKeys is list && data.unlockedNameplateKeys.size() <= 12 && (!data.unlockedNameplateKeys.hasAny(['founder_prism']) || isFounderAdmin()))) &&
+             (!('unlockedBadgeKeys' in data) || (data.unlockedBadgeKeys is list && data.unlockedBadgeKeys.size() <= 12)) &&
+             (!('totalXp' in data) || (data.totalXp is int && data.totalXp >= 0 && (data.totalXp <= 999999999))) &&
+             (!('vexCoins' in data) || (data.vexCoins is int && data.vexCoins >= 0 && (data.vexCoins <= 999999999))) &&
+             (!('streakDays' in data) || (data.streakDays is int && data.streakDays >= 0 && data.streakDays <= 10000)) &&
+             isValidBadges(data.badges) &&
+             data.publicProfile is bool &&
+             (!('suspended' in data) || data.suspended is bool) &&
+             data.publishedCount is int && data.publishedCount >= 0 &&
+             data.downloadsCount is int && data.downloadsCount >= 0 &&
+             data.createdAt is timestamp && data.createdAt <= request.time &&
+             (!('updatedAt' in data) || (data.updatedAt is timestamp && data.updatedAt <= request.time));
+    }
+
+    // Validation Blueprint: User Installed APK record
+    function isValidInstall(data) {
+      return data.userId is string && data.userId.size() >= 1 && data.userId.size() <= 128 &&
+             data.appId is string && data.appId.size() >= 1 && data.appId.size() <= 128 &&
+             data.appTitle is string && data.appTitle.size() >= 1 && data.appTitle.size() <= 80 &&
+             data.version is string && data.version.size() >= 1 && data.version.size() <= 30 &&
+             data.installedAt is timestamp && data.installedAt <= request.time;
+    }
+
+    // Validation Blueprint: Community APK Listing
+    function isValidApp(data) {
+      return data.authorId is string && data.authorId.size() >= 1 && data.authorId.size() <= 128 &&
+             data.authorName is string && data.authorName.size() >= 1 && data.authorName.size() <= 50 &&
+             (!('authorPhotoBase64' in data) || (data.authorPhotoBase64 is string && data.authorPhotoBase64.size() <= 120000)) &&
+             isValidBadges(data.authorBadges) &&
+             data.title is string && data.title.size() >= 2 && data.title.size() <= 60 &&
+             data.version is string && data.version.size() >= 1 && data.version.size() <= 24 &&
+             data.category is string && data.category.size() >= 2 && data.category.size() <= 30 &&
+             data.description is string && data.description.size() >= 5 && data.description.size() <= 1200 &&
+             (!('apkUrl' in data) || (data.apkUrl is string && data.apkUrl.size() <= 500)) &&
+             (!('apkFileName' in data) || (data.apkFileName is string && data.apkFileName.size() <= 120)) &&
+             (!('apkSizeLabel' in data) || (data.apkSizeLabel is string && data.apkSizeLabel.size() <= 30)) &&
+             (!('iconBase64' in data) || (data.iconBase64 is string && data.iconBase64.size() <= 120000)) &&
+             (!('screenshotsBase64' in data) || (
+               data.screenshotsBase64 is list &&
+               data.screenshotsBase64.size() <= 3 &&
+               (data.screenshotsBase64.size() == 0 || (data.screenshotsBase64[0] is string && data.screenshotsBase64[0].size() <= 180000))
+             )) &&
+             (!('presetBannerKey' in data) || (data.presetBannerKey is string && data.presetBannerKey.size() <= 40)) &&
+             data.downloadCount is int && data.downloadCount >= 0 &&
+             data.ratingAvg is number && data.ratingAvg >= 0 && data.ratingAvg <= 5 &&
+             data.reviewCount is int && data.reviewCount >= 0 &&
+             data.featured is bool &&
+             data.status in ['active', 'archived'] &&
+             data.createdAt is timestamp && data.createdAt <= request.time &&
+             (!('updatedAt' in data) || (data.updatedAt is timestamp && data.updatedAt <= request.time));
+    }
+
+    // Validation Blueprint: Community Review
+    function isValidReview(data) {
+      return data.appId is string && data.appId.size() >= 1 && data.appId.size() <= 128 &&
+             data.authorId is string && data.authorId.size() >= 1 && data.authorId.size() <= 128 &&
+             data.authorName is string && data.authorName.size() >= 1 && data.authorName.size() <= 50 &&
+             (!('authorPhotoBase64' in data) || (data.authorPhotoBase64 is string && data.authorPhotoBase64.size() <= 120000)) &&
+             isValidBadges(data.authorBadges) &&
+             data.rating is int && data.rating >= 1 && data.rating <= 5 &&
+             data.comment is string && data.comment.size() >= 1 && data.comment.size() <= 600 &&
+             data.createdAt is timestamp && data.createdAt <= request.time &&
+             (!('updatedAt' in data) || (data.updatedAt is timestamp && data.updatedAt <= request.time));
+    }
+
+    // /users/{userId} - Public Creator Profiles (no email/PII stored here)
+    match /users/{userId} {
+      allow get: if isSignedIn() && isValidId(userId) && (resource.data.publicProfile == true || request.auth.uid == userId);
+      allow list: if isSignedIn() && resource.data.publicProfile == true;
+
+      allow create: if isSignedIn() &&
+                       isValidId(userId) &&
+                       request.auth.uid == userId &&
+                       incoming().userId == request.auth.uid &&
+                       incoming().keys().hasAll(['userId', 'displayName', 'badges', 'publicProfile', 'publishedCount', 'downloadsCount', 'createdAt']) &&
+                       incoming().keys().hasOnly([
+                         'userId', 'publicId', 'displayName', 'bio', 'photoUrl', 'photoBase64',
+                         'bannerKey', 'avatarEffectKey', 'avatarFrameKey', 'nameplateKey',
+                         'tiktokUrl', 'youtubeUrl', 'badges',
+                         'ownedBannerKeys', 'ownedEffectKeys', 'unlockedFrameKeys',
+                         'unlockedNameplateKeys', 'unlockedBadgeKeys',
+                         'totalXp', 'vexCoins', 'streakDays',
+                         'publicProfile', 'suspended',
+                         'publishedCount', 'downloadsCount', 'createdAt', 'updatedAt'
+                       ]) &&
+                       (!('suspended' in incoming()) || incoming().suspended == false) &&
+                       (!('totalXp' in incoming()) || incoming().totalXp <= 1000 || isFounderAdmin()) &&
+                       (!('vexCoins' in incoming()) || incoming().vexCoins <= 1000 || isFounderAdmin()) &&
+                       isValidUserProfile(incoming());
+
+      allow update: if isSignedIn() &&
+                       isValidUserProfile(incoming()) &&
+                       isValidId(userId) && (
+                         // Owner updates own profile (cannot modify suspended status or self-grant unlimited XP)
+                         (request.auth.uid == userId &&
+                          incoming().userId == existing().userId &&
+                          incoming().createdAt == existing().createdAt &&
+                          incoming().diff(existing()).affectedKeys().hasOnly([
+                            'publicId', 'displayName', 'bio', 'photoUrl', 'photoBase64',
+                            'bannerKey', 'avatarEffectKey', 'avatarFrameKey', 'nameplateKey',
+                            'tiktokUrl', 'youtubeUrl', 'badges',
+                            'ownedBannerKeys', 'ownedEffectKeys', 'unlockedFrameKeys',
+                            'unlockedNameplateKeys', 'unlockedBadgeKeys',
+                            'totalXp', 'vexCoins', 'streakDays',
+                            'publicProfile', 'publishedCount', 'downloadsCount', 'updatedAt'
+                          ]) &&
+                          (!incoming().diff(existing()).affectedKeys().hasAny(['totalXp']) ||
+                           isFounderAdmin() ||
+                           incoming().totalXp <= (('totalXp' in existing() ? existing().totalXp : 0) + 500)) &&
+                          (!incoming().diff(existing()).affectedKeys().hasAny(['vexCoins']) ||
+                           isFounderAdmin() ||
+                           incoming().vexCoins <= (('vexCoins' in existing() ? existing().vexCoins : 0) + 500))) ||
+                         // Exclusive verified Founder Admin moderates badges, suspension & XP
+                         (isFounderAdmin() &&
+                          incoming().userId == existing().userId &&
+                          incoming().createdAt == existing().createdAt &&
+                          incoming().diff(existing()).affectedKeys().hasOnly([
+                            'badges', 'suspended', 'totalXp', 'vexCoins', 'updatedAt'
+                          ]))
+                       );
+
+      allow delete: if isSignedIn() && isValidId(userId) && request.auth.uid == userId;
+
+      // /users/{userId}/installs/{appId} - Private User Install History
+      match /installs/{appId} {
+        allow get: if isSignedIn() && isValidId(userId) && isValidId(appId) && request.auth.uid == userId;
+        allow list: if isSignedIn() && request.auth.uid == userId;
+
+        allow create: if isSignedIn() &&
+                         isValidId(userId) &&
+                         isValidId(appId) &&
+                         request.auth.uid == userId &&
+                         incoming().userId == request.auth.uid &&
+                         incoming().appId == appId &&
+                         incoming().keys().hasAll(['userId', 'appId', 'appTitle', 'version', 'installedAt']) &&
+                         incoming().keys().hasOnly(['userId', 'appId', 'appTitle', 'version', 'installedAt']) &&
+                         isValidInstall(incoming());
+
+        allow update: if isSignedIn() &&
+                         isValidInstall(incoming()) &&
+                         isValidId(userId) &&
+                         isValidId(appId) &&
+                         request.auth.uid == userId &&
+                         incoming().userId == existing().userId &&
+                         incoming().appId == existing().appId &&
+                         incoming().diff(existing()).affectedKeys().hasOnly(['appTitle', 'version', 'installedAt']);
+
+        allow delete: if isSignedIn() && isValidId(userId) && isValidId(appId) && request.auth.uid == userId;
+      }
+
+      // /users/{userId}/posts/{postId} - Public Creator Status Posts
+      match /posts/{postId} {
+        allow get: if isSignedIn() && isValidId(userId) && isValidId(postId);
+        allow list: if isSignedIn() && isValidId(userId);
+
+        allow create: if isSignedIn() &&
+                         isValidId(userId) &&
+                         isValidId(postId) &&
+                         request.auth.uid == userId &&
+                         request.resource.data.authorId == request.auth.uid &&
+                         request.resource.data.keys().hasAll(['authorId', 'authorName', 'authorBadges', 'tag', 'text', 'createdAtMillis']) &&
+                         request.resource.data.keys().hasOnly([
+                           'authorId', 'authorName', 'authorPhotoBase64', 'authorBadges',
+                           'tag', 'text', 'imageBase64', 'likesCount', 'createdAtMillis'
+                         ]) &&
+                         request.resource.data.authorName is string && request.resource.data.authorName.size() <= 50 &&
+                         isValidBadges(request.resource.data.authorBadges) &&
+                         request.resource.data.tag is string && request.resource.data.tag.size() <= 24 &&
+                         request.resource.data.text is string && request.resource.data.text.size() >= 1 && request.resource.data.text.size() <= 500 &&
+                         (!('authorPhotoBase64' in request.resource.data) || (request.resource.data.authorPhotoBase64 is string && request.resource.data.authorPhotoBase64.size() <= 120000)) &&
+                         (!('imageBase64' in request.resource.data) || (request.resource.data.imageBase64 is string && request.resource.data.imageBase64.size() <= 180000)) &&
+                         request.resource.data.createdAtMillis is int;
+
+        allow delete: if isSignedIn() && isValidId(userId) && isValidId(postId) && request.auth.uid == userId;
+        allow update: if false;
+      }
+    }
+
+    // /apps/{appId} - Community Published APK Store Listings
+    match /apps/{appId} {
+      allow get: if isSignedIn() && isValidId(appId) && (resource.data.status == 'active' || resource.data.authorId == request.auth.uid);
+      allow list: if isSignedIn() && resource.data.status == 'active';
+
+      allow create: if isSignedIn() &&
+                       isValidId(appId) &&
+                       incoming().authorId == request.auth.uid &&
+                       incoming().status == 'active' &&
+                       incoming().downloadCount == 0 &&
+                       incoming().reviewCount == 0 &&
+                       incoming().ratingAvg == 0 &&
+                       incoming().keys().hasAll([
+                         'authorId', 'authorName', 'authorBadges', 'title', 'version',
+                         'category', 'description', 'downloadCount', 'ratingAvg',
+                         'reviewCount', 'featured', 'status', 'createdAt'
+                       ]) &&
+                       incoming().keys().hasOnly([
+                         'authorId', 'authorName', 'authorPhotoBase64', 'authorBadges',
+                         'title', 'version', 'category', 'description', 'apkUrl',
+                         'apkFileName', 'apkSizeLabel', 'iconBase64', 'screenshotsBase64',
+                         'presetBannerKey', 'downloadCount', 'ratingAvg', 'reviewCount',
+                         'featured', 'status', 'createdAt', 'updatedAt'
+                       ]) &&
+                       isValidApp(incoming());
+
+      allow update: if isSignedIn() && isValidApp(incoming()) && isValidId(appId) && (
+        // Action 1: Author edits own listing
+        (existing().authorId == request.auth.uid &&
+         incoming().authorId == existing().authorId &&
+         incoming().createdAt == existing().createdAt &&
+         incoming().diff(existing()).affectedKeys().hasOnly([
+           'title', 'version', 'category', 'description', 'apkUrl',
+           'apkFileName', 'apkSizeLabel', 'iconBase64', 'screenshotsBase64',
+           'presetBannerKey', 'authorName', 'authorPhotoBase64', 'authorBadges',
+           'status', 'featured', 'updatedAt'
+         ])) ||
+        // Action 2: Community increments download count by 1
+        (existing().status == 'active' &&
+         incoming().authorId == existing().authorId &&
+         incoming().createdAt == existing().createdAt &&
+         incoming().downloadCount == existing().downloadCount + 1 &&
+         incoming().diff(existing()).affectedKeys().hasOnly(['downloadCount', 'updatedAt'])) ||
+        // Action 3: Community updates review aggregate on new review
+        (existing().status == 'active' &&
+         incoming().authorId == existing().authorId &&
+         incoming().createdAt == existing().createdAt &&
+         incoming().reviewCount == existing().reviewCount + 1 &&
+         incoming().diff(existing()).affectedKeys().hasOnly(['ratingAvg', 'reviewCount', 'updatedAt']))
+      );
+
+      allow delete: if isSignedIn() && isValidId(appId) && existing().authorId == request.auth.uid;
+
+      // /apps/{appId}/reviews/{reviewId} - Community Reviews
+      match /reviews/{reviewId} {
+        allow get: if isSignedIn() && isValidId(appId) && isValidId(reviewId) && resource.data.appId == appId;
+        allow list: if isSignedIn() && resource.data.appId == appId;
+
+        allow create: if isSignedIn() &&
+                         isValidId(appId) &&
+                         isValidId(reviewId) &&
+                         incoming().appId == appId &&
+                         incoming().authorId == request.auth.uid &&
+                         incoming().keys().hasAll(['appId', 'authorId', 'authorName', 'authorBadges', 'rating', 'comment', 'createdAt']) &&
+                         incoming().keys().hasOnly(['appId', 'authorId', 'authorName', 'authorPhotoBase64', 'authorBadges', 'rating', 'comment', 'createdAt', 'updatedAt']) &&
+                         isValidReview(incoming()) &&
+                         exists(/databases/$(database)/documents/apps/$(appId));
+
+        allow update: if isSignedIn() &&
+                         isValidReview(incoming()) &&
+                         isValidId(appId) &&
+                         isValidId(reviewId) &&
+                         existing().authorId == request.auth.uid &&
+                         incoming().appId == existing().appId &&
+                         incoming().authorId == existing().authorId &&
+                         incoming().createdAt == existing().createdAt &&
+                         incoming().diff(existing()).affectedKeys().hasOnly([
+                           'rating', 'comment', 'authorName', 'authorPhotoBase64', 'authorBadges', 'updatedAt'
+                         ]);
+
+        allow delete: if isSignedIn() && isValidId(appId) && isValidId(reviewId) && existing().authorId == request.auth.uid;
+      }
+    }
+
+    // /app_meta/{docId} - Read-only remote release metadata for real-time update checks
+    match /app_meta/{docId} {
+      allow get: if isSignedIn() && isValidId(docId);
+      allow list: if false;
+      allow write: if false;
+    }
+  }
+}
