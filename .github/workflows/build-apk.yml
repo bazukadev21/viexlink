@@ -74,6 +74,20 @@ jobs:
           fi
           ls -lh debug.keystore
 
+      - name: Verify Firebase configuration (google-services.json)
+        env:
+          GOOGLE_SERVICES_JSON: ${{ secrets.GOOGLE_SERVICES_JSON }}
+        run: |
+          if [ ! -s app/google-services.json ] && [ -n "$GOOGLE_SERVICES_JSON" ]; then
+            printf '%s' "$GOOGLE_SERVICES_JSON" > app/google-services.json
+            echo "Restored app/google-services.json from GOOGLE_SERVICES_JSON secret."
+          fi
+          if [ -s app/google-services.json ]; then
+            echo "Found app/google-services.json"
+          else
+            echo "::warning::app/google-services.json is missing on GitHub. APK compiles cleanly, but Firebase Auth/Firestore requires app/google-services.json (commit it or add GOOGLE_SERVICES_JSON secret)."
+          fi
+
       - name: Clean old APKs and build fresh VexLink APK
         run: |
           rm -rf app/build/outputs/apk VexLink-latest.apk

@@ -105,6 +105,20 @@ tailrec fun Context?.findActivity(): Activity? = when (this) {
     else -> null
 }
 
+private fun resolveDefaultWebClientId(context: Context): String? {
+    val resId = context.resources.getIdentifier(
+        "default_web_client_id",
+        "string",
+        context.packageName,
+    )
+    if (resId == 0) return null
+    return try {
+        context.getString(resId).takeIf { it.isNotBlank() }
+    } catch (_: Exception) {
+        null
+    }
+}
+
 fun attemptAutoSignIn(
     context: Context,
     credentialManager: CredentialManager,
@@ -117,9 +131,7 @@ fun attemptAutoSignIn(
         return
     }
     val activity = context.findActivity() ?: run { onUnauthenticated(); return }
-    val clientId = try {
-        context.getString(R.string.default_web_client_id)
-    } catch (_: Exception) {
+    val clientId = resolveDefaultWebClientId(context) ?: run {
         onUnauthenticated()
         return
     }
@@ -228,14 +240,8 @@ fun onGoogleSignInClicked(
         onAuthError("No se pudo abrir la ventana de Google. Cierra el diálogo e inténtalo otra vez.")
         return
     }
-    val clientId = try {
-        context.getString(R.string.default_web_client_id)
-    } catch (_: Exception) {
-        onAuthError("Falta la configuración de Google Sign-In (default_web_client_id).")
-        return
-    }
-    if (clientId.isBlank()) {
-        onAuthError("El ID de cliente de Google está vacío.")
+    val clientId = resolveDefaultWebClientId(context) ?: run {
+        onAuthError("Falta la configuración de Google Sign-In (google-services.json / default_web_client_id).")
         return
     }
     scope.launch {
