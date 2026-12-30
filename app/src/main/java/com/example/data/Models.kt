@@ -10,16 +10,76 @@ import com.google.firebase.firestore.ServerTimestamp
 
 const val FOUNDER_ADMIN_EMAIL = "bazukadev21@gmail.com"
 
-enum class VexBadge(val key: String, val label: String, val description: String) {
-    FOUNDER_CEO("FOUNDER_CEO", "FOUNDER / CEO", "Exclusivo del administrador oficial de VexLink"),
-    COLABORADOR_OFICIAL("COLABORADOR_OFICIAL", "Colaborador Oficial", "Otorgado por el Fundador a aliados oficiales"),
-    CREADOR_CONTENIDO("CREADOR_CONTENIDO", "Creador de Contenido", "Videos, reseñas y directos en TikTok o YouTube"),
-    VERIFICADO("VERIFICADO", "Verificado", "Identidad y cuenta conectada con Google"),
-    AFILIADO("AFILIADO", "Afiliado", "Participa activamente dejando reseñas"),
-    CREATOR_APK("CREATOR_APK", "Creator APK", "Publica compilaciones y apps propias"),
-    BETA_TESTER("BETA_TESTER", "Beta Tester", "Prueba builds e instala APKs"),
-    TOP_CREADOR("TOP_CREADOR", "Top Creador", "Alcanza 300 XP o 2 apps publicadas"),
-    APK_INNOVATOR("APK_INNOVATOR", "APK Innovator", "Genera un proyecto en APK Studio con IA");
+enum class VexBadge(
+    val key: String,
+    val label: String,
+    val description: String,
+    val rarityLabel: String = "INSIGNIA VEXLINK",
+    val isLimitedEdition: Boolean = false,
+) {
+    FOUNDER_CEO(
+        key = "FOUNDER_CEO",
+        label = "FOUNDER / CEO",
+        description = "Exclusiva del fundador y administrador oficial verificado de VexLink.",
+        rarityLabel = "ÚNICA · FUNDADOR",
+        isLimitedEdition = true,
+    ),
+    COLABORADOR_OFICIAL(
+        key = "COLABORADOR_OFICIAL",
+        label = "Colaborador Oficial",
+        description = "Otorgada exclusivamente por el Fundador a aliados oficiales de la comunidad.",
+        rarityLabel = "EXCLUSIVA · STAFF",
+        isLimitedEdition = true,
+    ),
+    FIN_DE_ANO_2026(
+        key = "FIN_DE_ANO_2026",
+        label = "Fin de Año 2026",
+        description = "Etiqueta exclusiva de regalo solo para quienes celebraron el Fin de Año 2026 y recibieron el 2027 en VexLink. Edición limitada irrepetible.",
+        rarityLabel = "EDICIÓN LIMITADA · 2026",
+        isLimitedEdition = true,
+    ),
+    CREADOR_CONTENIDO(
+        key = "CREADOR_CONTENIDO",
+        label = "Creador de Contenido",
+        description = "Para creadores de videos, reseñas y directos en TikTok o YouTube.",
+        rarityLabel = "CREADOR DESTACADO",
+    ),
+    VERIFICADO(
+        key = "VERIFICADO",
+        label = "Verificado",
+        description = "Identidad y cuenta conectada y verificada con Google.",
+        rarityLabel = "VERIFICACIÓN",
+    ),
+    AFILIADO(
+        key = "AFILIADO",
+        label = "Afiliado",
+        description = "Participa activamente apoyando con reseñas en la comunidad.",
+        rarityLabel = "COMUNIDAD",
+    ),
+    CREATOR_APK(
+        key = "CREATOR_APK",
+        label = "Creator APK",
+        description = "Publica compilaciones, proyectos y apps propias en VexLink.",
+        rarityLabel = "DESARROLLADOR",
+    ),
+    BETA_TESTER(
+        key = "BETA_TESTER",
+        label = "Beta Tester",
+        description = "Prueba builds, instala APKs y ayuda a mejorar la tienda.",
+        rarityLabel = "TESTER",
+    ),
+    TOP_CREADOR(
+        key = "TOP_CREADOR",
+        label = "Top Creador",
+        description = "Se desbloquea al alcanzar 300 XP o publicar 2 apps.",
+        rarityLabel = "LOGRO ÉPICO",
+    ),
+    APK_INNOVATOR(
+        key = "APK_INNOVATOR",
+        label = "APK Innovator",
+        description = "Genera un proyecto innovador usando APK Studio con IA.",
+        rarityLabel = "INNOVACIÓN IA",
+    );
 
     companion object {
         fun fromKey(raw: String): VexBadge? = entries.firstOrNull { it.key == raw }
@@ -258,6 +318,12 @@ data class AppReleaseInfo(
     val versionName: String = "1.0",
     val notes: String = "",
     val downloadUrl: String = "",
+)
+
+data class StoreAnnouncement(
+    val title: String = "",
+    val message: String = "",
+    val active: Boolean = false,
 )
 
 fun showcaseNameplateForAuthor(@Suppress("UNUSED_PARAMETER") authorId: String): VexNameplate =

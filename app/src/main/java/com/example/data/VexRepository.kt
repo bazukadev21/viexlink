@@ -40,7 +40,7 @@ class VexRepository(
 
     private fun sanitizeBadgesForCurrentUser(badges: List<String>): List<String> {
         val allowed = if (isCurrentUserFounderAdmin()) VexBadge.allKeys else VexBadge.publicKeys
-        return badges.filter { it in allowed }.distinct().take(9)
+        return badges.filter { it in allowed }.distinct().take(10)
     }
 
     private fun logStreamError(error: Throwable, op: OperationType, path: String, expectedUid: String?) {
@@ -153,6 +153,27 @@ class VexRepository(
                         versionName = snapshot.getString("versionName").orEmpty().ifBlank { "1.0" },
                         notes = snapshot.getString("notes").orEmpty(),
                         downloadUrl = snapshot.getString("downloadUrl").orEmpty(),
+                    )
+                }
+                .catch { error ->
+                    logStreamError(error, OperationType.GET, path, uid)
+                    emit(null)
+                }
+        )
+    }
+
+    fun observeAnnouncement(): Flow<StoreAnnouncement?> = flow {
+        val uid = requireUserId()
+        val path = "app_meta/announcement"
+        emitAll(
+            db.collection("app_meta").document("announcement")
+                .snapshots()
+                .map { snapshot ->
+                    if (!snapshot.exists()) null
+                    else StoreAnnouncement(
+                        title = snapshot.getString("title").orEmpty(),
+                        message = snapshot.getString("message").orEmpty(),
+                        active = snapshot.getBoolean("active") == true,
                     )
                 }
                 .catch { error ->
@@ -752,7 +773,7 @@ class VexRepository(
         }
         val cleanTarget = targetUserId.trim()
         if (cleanTarget.isEmpty()) return Result.failure(IllegalArgumentException("ID inválido."))
-        val safeBadges = badges.filter { it in VexBadge.allKeys }.distinct().take(9)
+        val safeBadges = badges.filter { it in VexBadge.allKeys }.distinct().take(10)
         val path = "users/$cleanTarget"
         return try {
             db.collection("users").document(cleanTarget).update(
@@ -798,7 +819,7 @@ class VexRepository(
             return Result.failure(SecurityException("Acción exclusiva del Fundador verificado."))
         }
         val uid = auth.currentUser?.uid ?: return Result.failure(IllegalStateException("Sesión no iniciada."))
-        val nextBadges = (listOf(VexBadge.FOUNDER_CEO.key) + currentBadges).filter { it in VexBadge.allKeys }.distinct().take(9)
+        val nextBadges = (listOf(VexBadge.FOUNDER_CEO.key) + currentBadges).filter { it in VexBadge.allKeys }.distinct().take(10)
         val path = "users/$uid"
         return try {
             db.collection("users").document(uid).update(
@@ -815,6 +836,140 @@ class VexRepository(
             throw e
         } catch (e: Exception) {
             handleFirestoreError(e, OperationType.UPDATE, path)
+            Result.failure(e)
+        }
+    }
+
+    suspend fun adminSetOwnStreak(streakDays: Int): Result<Unit> {
+        if (!isCurrentUserFounderAdmin()) {
+            return Result.failure(SecurityException("Acción exclusiva del Fundador verificado."))
+        }
+        val uid = auth.currentUser?.uid ?: return Result.failure(IllegalStateException("Sesión no iniciada."))
+        val path = "users/$uid"
+        return try {
+            db.collection("users").document(uid).update(
+                mapOf(
+                    "streakDays" to streakDays.coerceIn(0, 10_000).toLong(),
+                    "updatedAt" to FieldValue.serverTimestamp(),
+                )
+            ).await()
+            Result.success(Unit)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            handleFirestoreError(e, OperationType.UPDATE, path)
+            Result.failure(e)
+        }
+    }
+
+    suspend fun adminUnlockAllOwnCosmetics(): Result<Unit> {
+        if (!isCurrentUserFounderAdmin()) {
+            return Result.failure(SecurityException("Acción exclusiva del Fundador verificado."))
+        }
+        val uid = auth.currentUser?.uid ?: return Result.failure(IllegalStateException("Sesión no iniciada."))
+        val path = "users/$uid"
+        return try {
+            db.collection("users").document(uid).update(
+                mapOf(
+                    "ownedBannerKeys" to VexBanner.entries.map { it.key },
+                    "ownedEffectKeys" to VexAvatarEffect.entries.map { it.key },
+                    "unlockedFrameKeys" to VexAvatarFrame.allKeys.toList(),
+                    "unlockedNameplateKeys" to VexNameplate.allKeys.toList(),
+                    "updatedAt" to FieldValue.serverTimestamp(),
+                )
+            ).await()
+            Result.success(Unit)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            handleFirestoreError(e, OperationType.UPDATE, path)
+            Result.failure(e)
+        }
+    }
+
+    suspend fun adminGrantUserBoost(
+        targetUserId: String,
+        newXp: Long? = null,
+        newCoins: Long? = null,
+        newStreak: Long? = null,
+    ): Result<Unit> {
+        if (!isCurrentUserFounderAdmin()) {
+            return Result.failure(SecurityException("Acción exclusiva del Fundador verificado."))
+        }
+        val cleanTarget = targetUserId.trim()
+        if (cleanTarget.isEmpty()) return Result.failure(IllegalArgumentException("ID inválido."))
+        val updates = mutableMapOf<String, Any>("updatedAt" to FieldValue.serverTimestamp())
+        if (newXp != null) updates["totalXp"] = newXp.coerceIn(0L, 999_999_999L)
+        if (newCoins != null) updates["vexCoins"] = newCoins.coerceIn(0L, 999_999_999L)
+        if (newStreak != null) updates["streakDays"] = newStreak.coerceIn(0L, 10_000L)
+        val path = "users/$cleanTarget"
+        return try {
+            db.collection("users").document(cleanTarget).update(updates).await()
+            Result.success(Unit)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            handleFirestoreError(e, OperationType.UPDATE, path)
+            Result.failure(e)
+        }
+    }
+
+    suspend fun adminSaveAnnouncement(title: String, message: String, active: Boolean): Result<Unit> {
+        if (!isCurrentUserFounderAdmin()) {
+            return Result.failure(SecurityException("Solo el Fundador verificado puede publicar anuncios."))
+        }
+        val path = "app_meta/announcement"
+        return try {
+            db.collection("app_meta").document("announcement").set(
+                mapOf(
+                    "title" to title.trim().take(60),
+                    "message" to message.trim().take(240),
+                    "active" to active,
+                    "updatedAt" to FieldValue.serverTimestamp(),
+                )
+            ).await()
+            Result.success(Unit)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            handleFirestoreError(e, OperationType.WRITE, path)
+            Result.failure(e)
+        }
+    }
+
+    suspend fun adminToggleAppFeatured(appId: String, featured: Boolean): Result<Unit> {
+        if (!isCurrentUserFounderAdmin()) {
+            return Result.failure(SecurityException("Solo el Fundador verificado puede destacar APKs."))
+        }
+        val path = "apps/$appId"
+        return try {
+            db.collection("apps").document(appId).update(
+                mapOf(
+                    "featured" to featured,
+                    "updatedAt" to FieldValue.serverTimestamp(),
+                )
+            ).await()
+            Result.success(Unit)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            handleFirestoreError(e, OperationType.UPDATE, path)
+            Result.failure(e)
+        }
+    }
+
+    suspend fun adminDeleteAnyApp(appId: String): Result<Unit> {
+        if (!isCurrentUserFounderAdmin()) {
+            return Result.failure(SecurityException("Solo el Fundador verificado puede eliminar APKs."))
+        }
+        val path = "apps/$appId"
+        return try {
+            db.collection("apps").document(appId).delete().await()
+            Result.success(Unit)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            handleFirestoreError(e, OperationType.DELETE, path)
             Result.failure(e)
         }
     }

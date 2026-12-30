@@ -49,14 +49,17 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.scale
 import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalInspectionMode
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import coil.compose.AsyncImage
 import com.example.R
 import com.example.data.APP_CATEGORIES
@@ -68,22 +71,30 @@ import com.example.data.UserInstall
 import com.example.data.UserProfile
 import com.example.data.VexApp
 import com.example.data.VexAvatarFrame
+import com.example.data.VexBadge
 import com.example.data.VexNameplate
 import com.example.data.VexSettingsState
 import com.example.data.detectDownloadSource
 import com.example.data.resolvePresetBanner
 import com.example.data.showcaseAvatarFrameForAuthor
 import com.example.data.showcaseNameplateForAuthor
+import androidx.compose.material.icons.rounded.Campaign
+import com.example.data.StoreAnnouncement
 import com.example.ui.components.AppFeedCard
 import com.example.ui.components.AppIconBox
 import com.example.ui.components.BadgeListRow
 import com.example.ui.components.FramedAvatar
+import com.example.ui.components.HolidayLeaderboardTeaserCard
+import com.example.ui.components.HolidaySeasonMessageCard
 import com.example.ui.components.InstallButton
+import com.example.ui.components.InviteFriendsCard
 import com.example.ui.components.StreakFlameIcon
 import com.example.ui.components.StreakPill
+import com.example.ui.components.UpcomingUpdatesCalendarCard
 import com.example.ui.components.VexCoinsPill
 import com.example.ui.components.VexLogoMark
 import com.example.ui.components.formatCompactCount
+import com.example.ui.components.rememberIsChristmasSeason
 import com.example.ui.theme.FounderGoldBright
 import com.example.ui.theme.FounderOrange
 import com.example.ui.theme.NeonAmber
@@ -130,8 +141,14 @@ fun HomeScreen(
     creatorNameplates: Map<String, String> = emptyMap(),
     creatorAvatarFrames: Map<String, String> = emptyMap(),
     onStreakClick: () -> Unit = {},
+    onLeaderboardClick: () -> Unit = {},
+    onClaimNewYearBadge: () -> Unit = {},
+    onInviteFriends: () -> Unit = {},
+    onPreviewFarewell: () -> Unit = {},
+    announcement: StoreAnnouncement? = null,
     modifier: Modifier = Modifier,
 ) {
+    val isChristmasSeason = rememberIsChristmasSeason()
     var selectedSort by remember { mutableStateOf(HomeSort.RECENT) }
     val installedIds = remember(installs) { installs.map { it.appId }.toSet() }
     val cloudApps = (communityAppsState as? UiState.Success)?.data.orEmpty()
@@ -157,29 +174,41 @@ fun HomeScreen(
 
     LazyColumn(
         contentPadding = PaddingValues(start = 20.dp, end = 20.dp, top = 14.dp, bottom = 100.dp),
-        verticalArrangement = Arrangement.spacedBy(20.dp),
+        verticalArrangement = Arrangement.spacedBy(14.dp),
         modifier = modifier.fillMaxSize(),
     ) {
-        // Minimalist Top Bar: crisp vector VexLogoMark + Search + Settings + Entrar / Avatar
+        // Minimalist Top Bar adapted cleanly for compact phones (360dp+)
         item {
             Row(
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.SpaceBetween,
                 modifier = Modifier.fillMaxWidth(),
             ) {
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    VexLogoMark(size = 36.dp)
-                    Spacer(modifier = Modifier.width(10.dp))
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    modifier = Modifier.weight(1f),
+                ) {
+                    VexLogoMark(size = 32.dp)
+                    Spacer(modifier = Modifier.width(8.dp))
                     Text(
                         text = "VexLink",
-                        style = MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.SemiBold),
-                        color = VexTextPrimary,
+                        style = TextStyle(
+                            brush = Brush.horizontalGradient(
+                                listOf(Color.White, NeonCyan, FounderGoldBright)
+                            ),
+                            fontSize = 20.sp,
+                            fontWeight = FontWeight.Black,
+                            letterSpacing = (-0.4).sp,
+                        ),
+                        maxLines = 1,
+                        softWrap = false,
+                        overflow = TextOverflow.Ellipsis,
                     )
                 }
 
                 Row(
                     verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(2.dp),
+                    horizontalArrangement = Arrangement.spacedBy(0.dp),
                 ) {
                     StreakPill(
                         streakDays = settings.streakDays,
@@ -194,7 +223,7 @@ fun HomeScreen(
                             imageVector = Icons.Outlined.Search,
                             contentDescription = "Buscar APKs",
                             tint = VexTextSecondary,
-                            modifier = Modifier.size(22.dp),
+                            modifier = Modifier.size(21.dp),
                         )
                     }
                     IconButton(
@@ -205,10 +234,9 @@ fun HomeScreen(
                             imageVector = Icons.Outlined.Settings,
                             contentDescription = "Ajustes",
                             tint = VexTextSecondary,
-                            modifier = Modifier.size(21.dp),
+                            modifier = Modifier.size(20.dp),
                         )
                     }
-                    Spacer(modifier = Modifier.width(2.dp))
                     if (isGuest) {
                         Surface(
                             shape = RoundedCornerShape(999.dp),
@@ -221,9 +249,11 @@ fun HomeScreen(
                         ) {
                             Text(
                                 text = "Entrar",
-                                style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.Medium),
+                                style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.SemiBold),
                                 color = VexTextPrimary,
-                                modifier = Modifier.padding(horizontal = 16.dp, vertical = 10.dp),
+                                maxLines = 1,
+                                softWrap = false,
+                                modifier = Modifier.padding(horizontal = 12.dp, vertical = 9.dp),
                             )
                         }
                     } else {
@@ -240,6 +270,100 @@ fun HomeScreen(
                     }
                 }
             }
+        }
+
+        // Live Founder Announcement Banner (when active)
+        if (announcement != null && announcement.active && announcement.message.isNotBlank()) {
+            item {
+                Surface(
+                    shape = RoundedCornerShape(18.dp),
+                    color = VexSurface,
+                    border = BorderStroke(
+                        width = 1.dp,
+                        brush = Brush.linearGradient(
+                            listOf(FounderGoldBright.copy(alpha = 0.7f), NeonCyan.copy(alpha = 0.55f))
+                        ),
+                    ),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .testTag("home_founder_announcement"),
+                ) {
+                    Row(
+                        verticalAlignment = Alignment.Top,
+                        horizontalArrangement = Arrangement.spacedBy(12.dp),
+                        modifier = Modifier.padding(horizontal = 14.dp, vertical = 12.dp),
+                    ) {
+                        Box(
+                            contentAlignment = Alignment.Center,
+                            modifier = Modifier
+                                .size(34.dp)
+                                .clip(RoundedCornerShape(10.dp))
+                                .background(FounderGoldBright.copy(alpha = 0.16f)),
+                        ) {
+                            Icon(
+                                imageVector = Icons.Rounded.Campaign,
+                                contentDescription = "Anuncio oficial",
+                                tint = FounderGoldBright,
+                                modifier = Modifier.size(19.dp),
+                            )
+                        }
+                        Column(
+                            verticalArrangement = Arrangement.spacedBy(2.dp),
+                            modifier = Modifier.weight(1f),
+                        ) {
+                            if (announcement.title.isNotBlank()) {
+                                Text(
+                                    text = announcement.title,
+                                    style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold),
+                                    color = FounderGoldBright,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                )
+                            }
+                            Text(
+                                text = announcement.message,
+                                style = MaterialTheme.typography.bodySmall,
+                                color = VexTextPrimary,
+                            )
+                        }
+                    }
+                }
+            }
+        }
+
+        // Upcoming Updates Roadmap Calendar at the top of Home
+        item {
+            UpcomingUpdatesCalendarCard(animate = settings.effectiveAnimations)
+        }
+
+        // Date-aware Festive Greeting (Dec 30-31 -> auto switches to New Year blessing Jan 1 00:00)
+        item {
+            HolidaySeasonMessageCard(
+                animate = settings.effectiveAnimations,
+                hasClaimedNewYearBadge = VexBadge.FIN_DE_ANO_2026.key in settings.unlockedBadgeKeys,
+                onClaimNewYearBadge = onClaimNewYearBadge,
+                onPreviewFarewell = onPreviewFarewell,
+            )
+        }
+
+        // Festive Christmas Countdown + Top APKs Leaderboard Teaser
+        item {
+            HolidayLeaderboardTeaserCard(
+                appCount = allApps.size,
+                minRequired = 3,
+                animate = settings.effectiveAnimations,
+                onClick = onLeaderboardClick,
+            )
+        }
+
+        // Invite Friends & Share APKs card (Christmas-decorated button until Dec 31 12 AM)
+        item {
+            InviteFriendsCard(
+                publicId = profile?.resolvedPublicId.orEmpty(),
+                animate = settings.effectiveAnimations,
+                isChristmasSeason = isChristmasSeason,
+                onInviteClick = onInviteFriends,
+            )
         }
 
         // Daily Welcome / Check-in Reward Card (compact & animated, collapses quietly when claimed)
@@ -354,6 +478,8 @@ fun HomeScreen(
                                     fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal
                                 ),
                                 maxLines = 1,
+                                softWrap = false,
+                                overflow = TextOverflow.Ellipsis,
                             )
                         },
                         shape = RoundedCornerShape(999.dp),
@@ -408,6 +534,8 @@ fun HomeScreen(
                                             fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal
                                         ),
                                         maxLines = 1,
+                                        softWrap = false,
+                                        overflow = TextOverflow.Ellipsis,
                                     )
                                 },
                                 shape = RoundedCornerShape(999.dp),
@@ -619,10 +747,10 @@ private fun DailyRewardCard(
                             modifier = Modifier.size(20.dp),
                         )
                     }
-                    Spacer(modifier = Modifier.width(12.dp))
-                    Column {
+                    Spacer(modifier = Modifier.width(10.dp))
+                    Column(modifier = Modifier.weight(1f)) {
                         Text(
-                            text = "Recompensa diaria · +$nextXp XP · +$nextCoins VX",
+                            text = "Recompensa · +$nextXp XP · +$nextCoins VX",
                             style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.SemiBold),
                             color = VexTextPrimary,
                             maxLines = 1,
@@ -641,14 +769,17 @@ private fun DailyRewardCard(
                             )
                             Spacer(modifier = Modifier.width(4.dp))
                             Text(
-                                text = if (settings.streakDays > 0) "Racha de ${settings.streakDays} ${if (settings.streakDays == 1) "día" else "días"} · Nivel ${StreakLevel.forDays(settings.streakDays).level}" else "Inicia tu racha hoy",
+                                text = if (settings.streakDays > 0) "Racha ${settings.streakDays}d · Nivel ${StreakLevel.forDays(settings.streakDays).level}" else "Inicia tu racha hoy",
                                 style = MaterialTheme.typography.labelSmall,
                                 color = VexTextSecondary,
+                                maxLines = 1,
+                                softWrap = false,
+                                overflow = TextOverflow.Ellipsis,
                             )
                         }
                     }
                 }
-                Spacer(modifier = Modifier.width(10.dp))
+                Spacer(modifier = Modifier.width(8.dp))
                 Button(
                     onClick = onClaim,
                     shape = RoundedCornerShape(999.dp),
@@ -664,6 +795,8 @@ private fun DailyRewardCard(
                     Text(
                         text = "Reclamar",
                         style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.SemiBold),
+                        maxLines = 1,
+                        softWrap = false,
                     )
                 }
             }
@@ -688,11 +821,13 @@ private fun DailyRewardCard(
                 animate = settings.effectiveAnimations,
             )
             Text(
-                text = "Racha día ${settings.streakDays} · ${StreakLevel.forDays(settings.streakDays).title} · ${settings.totalXp} XP",
+                text = "Racha ${settings.streakDays}d · ${StreakLevel.forDays(settings.streakDays).title} · ${com.example.data.formatXpLabel(settings.totalXp)}",
                 style = MaterialTheme.typography.labelSmall,
                 color = VexTextSecondary,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.weight(1f),
             )
-            Spacer(modifier = Modifier.weight(1f))
             VexCoinsPill(coins = settings.vexCoins)
         }
     }

@@ -37,3 +37,11 @@ val FounderDeep = Color(0xFF1A1624)
 val VexTextPrimary = Color(0xFFF3F4F8)
 val VexTextSecondary = Color(0xFF9BA3B8)
 val VexTextMuted = Color(0xFF666E85)
+
+// Matte Festive Holiday Palette (Christmas Countdown & Top APKs Leaderboard)
+val HolidayCrimson = Color(0xFFE0485A)
+val HolidayPine = Color(0xFF22845A)
+val HolidayGold = Color(0xFFF5C95D)
+val HolidaySnow = Color(0xFFEBF5FF)
+val HolidayNight = Color(0xFF0C1520)
+

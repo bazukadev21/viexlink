@@ -23,6 +23,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.AutoAwesome
+import androidx.compose.material.icons.rounded.Celebration
 import androidx.compose.material.icons.rounded.Code
 import androidx.compose.material.icons.rounded.Handshake
 import androidx.compose.material.icons.rounded.MovieFilter
@@ -36,7 +37,9 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -52,6 +55,7 @@ import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.example.data.VexBadge
 import com.example.ui.theme.FounderDeep
@@ -88,6 +92,13 @@ fun badgeStyle(badge: VexBadge): BadgeStyle = when (badge) {
         textColor = Color(0xFFFFE4EC),
         deepFill = Color(0xFF240B1B),
         icon = Icons.Rounded.Shield,
+    )
+    VexBadge.FIN_DE_ANO_2026 -> BadgeStyle(
+        color = Color(0xFFFFE57F),
+        secondaryColor = Color(0xFF00F0FF),
+        textColor = Color(0xFFFFFBE6),
+        deepFill = Color(0xFF2B1C06),
+        icon = Icons.Rounded.Celebration,
     )
     VexBadge.CREADOR_CONTENIDO -> BadgeStyle(
         color = Color(0xFFFF3DF0),
@@ -143,9 +154,10 @@ fun badgeStyle(badge: VexBadge): BadgeStyle = when (badge) {
 private fun badgePriority(badge: VexBadge): Int = when (badge) {
     VexBadge.FOUNDER_CEO -> 0
     VexBadge.COLABORADOR_OFICIAL -> 1
-    VexBadge.CREADOR_CONTENIDO -> 2
-    VexBadge.VERIFICADO -> 3
-    else -> 4
+    VexBadge.FIN_DE_ANO_2026 -> 2
+    VexBadge.CREADOR_CONTENIDO -> 3
+    VexBadge.VERIFICADO -> 4
+    else -> 5
 }
 
 @Composable
@@ -153,19 +165,42 @@ fun BadgeChip(
     badge: VexBadge,
     compact: Boolean = false,
     animate: Boolean = true,
+    enableInfoDialog: Boolean = true,
     modifier: Modifier = Modifier,
 ) {
+    var showInfoDialog by remember { mutableStateOf(false) }
+
+    if (showInfoDialog && enableInfoDialog) {
+        BadgeInfoDialog(
+            badge = badge,
+            animate = animate,
+            onDismiss = { showInfoDialog = false },
+        )
+    }
+
+    val tapModifier = if (enableInfoDialog) {
+        modifier.clickable(
+            interactionSource = remember { MutableInteractionSource() },
+            indication = null,
+            onClick = { showInfoDialog = true },
+        )
+    } else modifier
+
     when (badge) {
         VexBadge.FOUNDER_CEO -> {
-            FounderCeoAnimatedBadge(compact = compact, animate = animate, modifier = modifier)
+            FounderCeoAnimatedBadge(compact = compact, animate = animate, modifier = tapModifier)
             return
         }
         VexBadge.COLABORADOR_OFICIAL -> {
-            ColaboradorOficialAnimatedBadge(compact = compact, animate = animate, modifier = modifier)
+            ColaboradorOficialAnimatedBadge(compact = compact, animate = animate, modifier = tapModifier)
+            return
+        }
+        VexBadge.FIN_DE_ANO_2026 -> {
+            FinDeAno2026AnimatedBadge(compact = compact, animate = animate, modifier = tapModifier)
             return
         }
         VexBadge.CREADOR_CONTENIDO -> {
-            CreadorContenidoAnimatedBadge(compact = compact, animate = animate, modifier = modifier)
+            CreadorContenidoAnimatedBadge(compact = compact, animate = animate, modifier = tapModifier)
             return
         }
         else -> Unit
@@ -291,7 +326,8 @@ fun BadgeChip(
             .clickable(
                 interactionSource = interactionSource,
                 indication = null,
-                onClick = {},
+                enabled = enableInfoDialog,
+                onClick = { showInfoDialog = true },
             )
             .padding(
                 horizontal = if (compact) 8.dp else 11.dp,
@@ -326,6 +362,8 @@ fun BadgeChip(
                 style = (if (compact) MaterialTheme.typography.labelSmall else MaterialTheme.typography.labelMedium)
                     .copy(fontWeight = FontWeight.SemiBold),
                 maxLines = 1,
+                softWrap = false,
+                overflow = TextOverflow.Ellipsis,
             )
         }
     }
@@ -504,6 +542,8 @@ fun FounderCeoAnimatedBadge(
                 style = (if (compact) MaterialTheme.typography.labelSmall else MaterialTheme.typography.labelMedium)
                     .copy(fontWeight = FontWeight.Black),
                 maxLines = 1,
+                softWrap = false,
+                overflow = TextOverflow.Ellipsis,
             )
         }
     }
@@ -617,6 +657,8 @@ fun ColaboradorOficialAnimatedBadge(
                 style = (if (compact) MaterialTheme.typography.labelSmall else MaterialTheme.typography.labelMedium)
                     .copy(fontWeight = FontWeight.ExtraBold),
                 maxLines = 1,
+                softWrap = false,
+                overflow = TextOverflow.Ellipsis,
             )
         }
     }
@@ -725,6 +767,8 @@ fun CreadorContenidoAnimatedBadge(
                 style = (if (compact) MaterialTheme.typography.labelSmall else MaterialTheme.typography.labelMedium)
                     .copy(fontWeight = FontWeight.ExtraBold),
                 maxLines = 1,
+                softWrap = false,
+                overflow = TextOverflow.Ellipsis,
             )
         }
     }

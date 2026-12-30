@@ -92,6 +92,7 @@ import com.example.ui.components.BadgeListRow
 import com.example.ui.components.FramedAvatar
 import com.example.ui.components.NameplateFrame
 import com.example.ui.components.InstallButton
+import com.example.ui.components.shareVexApk
 import com.example.ui.components.formatCompactCount
 import com.example.ui.theme.NeonAmber
 import com.example.ui.theme.NeonCyan
@@ -314,24 +315,12 @@ fun AppDetailSheet(
                     )
                 }
                 IconButton(
-                    onClick = {
-                        val shareText = buildString {
-                            append("${app.title} v${app.version} en VexLink\n")
-                            append("Por ${app.authorName}\n")
-                            if (app.apkUrl.isNotBlank()) append(app.apkUrl)
-                            else append(app.apkFileName)
-                        }
-                        val sendIntent = Intent(Intent.ACTION_SEND).apply {
-                            type = "text/plain"
-                            putExtra(Intent.EXTRA_TEXT, shareText)
-                        }
-                        context.startActivity(Intent.createChooser(sendIntent, "Compartir ${app.title}"))
-                    },
+                    onClick = { shareVexApk(context, app) },
                     modifier = Modifier.testTag("detail_share_button"),
                 ) {
                     Icon(
                         imageVector = Icons.Rounded.Share,
-                        contentDescription = "Compartir app",
+                        contentDescription = "Compartir APK",
                         tint = VexTextSecondary,
                         modifier = Modifier.size(20.dp),
                     )

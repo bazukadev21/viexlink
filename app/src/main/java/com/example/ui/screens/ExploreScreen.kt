@@ -286,6 +286,8 @@ fun ExploreScreen(
                         text = "Abrir",
                         style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.SemiBold),
                         color = NeonCyan,
+                        maxLines = 1,
+                        softWrap = false,
                     )
                 }
             }
@@ -428,7 +430,12 @@ fun ExploreScreen(
                     text = if (query.isBlank()) "Catálogo (${results.size})" else "Resultados (${results.size})",
                     style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.SemiBold),
                     color = MaterialTheme.colorScheme.onBackground,
+                    maxLines = 1,
+                    softWrap = false,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.weight(1f),
                 )
+                Spacer(modifier = Modifier.width(8.dp))
                 Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                     FilterChip(
                         selected = !sortPopular,
@@ -440,6 +447,7 @@ fun ExploreScreen(
                                     fontWeight = if (!sortPopular) FontWeight.SemiBold else FontWeight.Normal
                                 ),
                                 maxLines = 1,
+                                softWrap = false,
                             )
                         },
                         shape = RoundedCornerShape(999.dp),
@@ -467,6 +475,7 @@ fun ExploreScreen(
                                     fontWeight = if (sortPopular) FontWeight.SemiBold else FontWeight.Normal
                                 ),
                                 maxLines = 1,
+                                softWrap = false,
                             )
                         },
                         shape = RoundedCornerShape(999.dp),
@@ -566,6 +575,8 @@ fun ExploreScreen(
                                         text = "v${app.version}",
                                         style = MaterialTheme.typography.labelSmall,
                                         color = NeonCyan,
+                                        maxLines = 1,
+                                        softWrap = false,
                                         modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp),
                                     )
                                 }

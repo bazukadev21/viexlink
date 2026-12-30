@@ -26,6 +26,7 @@ import androidx.compose.material.icons.outlined.Animation
 import androidx.compose.material.icons.outlined.DeleteOutline
 import androidx.compose.material.icons.outlined.Notifications
 import androidx.compose.material.icons.outlined.ViewAgenda
+import androidx.compose.material.icons.rounded.AutoAwesome
 import androidx.compose.material.icons.rounded.Speed
 import androidx.compose.material.icons.rounded.SystemUpdate
 import androidx.compose.material.icons.rounded.WorkspacePremium
@@ -49,16 +50,24 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import com.example.BuildConfig
 import com.example.data.AppReleaseInfo
 import com.example.data.VexSettingsState
 import com.example.data.formatXpLabel
+import com.example.ui.components.LivePulseBadge
 import com.example.ui.components.VexLogoMark
+import java.text.SimpleDateFormat
+import java.util.Date
+import java.util.Locale
 import com.example.ui.theme.FounderGoldBright
 import com.example.ui.theme.NeonCyan
 import com.example.ui.theme.NeonEmerald
@@ -81,11 +90,13 @@ fun SettingsScreen(
     latestRelease: AppReleaseInfo? = null,
     isCheckingUpdates: Boolean = false,
     updateStatusMessage: String? = null,
+    lastLiveSyncMillis: Long = 0L,
     onBack: () -> Unit,
     onOpenFounderPanel: () -> Unit = {},
     onToggleCompactFeed: (Boolean) -> Unit,
     onToggleAutoOpenLinks: (Boolean) -> Unit,
     onToggleAnimations: (Boolean) -> Unit,
+    onToggleEdgeLights: (Boolean) -> Unit = {},
     onToggleLowEndMode: (Boolean) -> Unit,
     onToggleNotifications: (Boolean) -> Unit,
     onCheckForUpdates: () -> Unit = {},
@@ -148,8 +159,14 @@ fun SettingsScreen(
                         Column(modifier = Modifier.weight(1f)) {
                             Text(
                                 text = "VexLink",
-                                style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.SemiBold),
-                                color = VexTextPrimary,
+                                style = TextStyle(
+                                    brush = Brush.horizontalGradient(
+                                        listOf(Color.White, NeonCyan, FounderGoldBright)
+                                    ),
+                                    fontSize = 20.sp,
+                                    fontWeight = FontWeight.Black,
+                                    letterSpacing = (-0.4).sp,
+                                ),
                             )
                             Text(
                                 text = "v1.0 · Tienda de APKs & creadores",
@@ -157,6 +174,7 @@ fun SettingsScreen(
                                 color = VexTextSecondary,
                             )
                         }
+                        Spacer(modifier = Modifier.width(8.dp))
                         Surface(
                             shape = RoundedCornerShape(999.dp),
                             color = VexSurfaceHigh,
@@ -166,6 +184,8 @@ fun SettingsScreen(
                                 text = formatXpLabel(settings.totalXp),
                                 style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.SemiBold),
                                 color = if (settings.hasUnlimitedXp) FounderGoldBright else NeonCyan,
+                                maxLines = 1,
+                                softWrap = false,
                                 modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp),
                             )
                         }
@@ -213,10 +233,13 @@ fun SettingsScreen(
                                     color = VexTextSecondary,
                                 )
                             }
+                            Spacer(modifier = Modifier.width(8.dp))
                             Text(
                                 text = "Abrir",
                                 style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.Bold),
                                 color = NeonCyan,
+                                maxLines = 1,
+                                softWrap = false,
                             )
                         }
                     }
@@ -267,6 +290,15 @@ fun SettingsScreen(
                             )
                             HorizontalDivider(thickness = 0.6.dp, color = VexOutline, modifier = Modifier.padding(horizontal = 16.dp))
                             SettingSwitchRow(
+                                icon = Icons.Rounded.AutoAwesome,
+                                title = "Luces LED en los bordes",
+                                subtitle = "Tira LED RGB animada en los bordes (apagada por defecto)",
+                                checked = settings.edgeLightsEnabled,
+                                onCheckedChange = onToggleEdgeLights,
+                                testTag = "setting_edge_lights",
+                            )
+                            HorizontalDivider(thickness = 0.6.dp, color = VexOutline, modifier = Modifier.padding(horizontal = 16.dp))
+                            SettingSwitchRow(
                                 icon = Icons.Outlined.Notifications,
                                 title = "Avisos de nuevos APKs",
                                 subtitle = "Recibe alertas cuando otros creadores publiquen",
@@ -304,6 +336,8 @@ fun SettingsScreen(
                                     text = "Activo · Fluido",
                                     style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
                                     color = NeonEmerald,
+                                    maxLines = 1,
+                                    softWrap = false,
                                     modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp),
                                 )
                             }
@@ -375,20 +409,40 @@ fun SettingsScreen(
                                     modifier = Modifier.size(22.dp),
                                 )
                                 Column(modifier = Modifier.weight(1f)) {
-                                    Text(
-                                        text = if (hasUpdate) {
-                                            "¡Nueva versión v${release.versionName} disponible!"
+                                    Row(
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                    ) {
+                                        Text(
+                                            text = if (hasUpdate) {
+                                                "¡Nueva versión v${release.versionName} disponible!"
+                                            } else {
+                                                "Versión instalada: v${BuildConfig.VERSION_NAME}"
+                                            },
+                                            style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.SemiBold),
+                                            color = if (hasUpdate) NeonEmerald else VexTextPrimary,
+                                            modifier = Modifier.weight(1f, fill = false),
+                                        )
+                                        if (lastLiveSyncMillis > 0L) {
+                                            LivePulseBadge(
+                                                label = "EN VIVO",
+                                                animate = settings.effectiveAnimations,
+                                            )
+                                        }
+                                    }
+                                    val liveSyncText = remember(lastLiveSyncMillis) {
+                                        if (lastLiveSyncMillis > 0L) {
+                                            val fmt = SimpleDateFormat("HH:mm:ss", Locale.getDefault())
+                                            "Actualización en tiempo real activa · Sync ${fmt.format(Date(lastLiveSyncMillis))}"
                                         } else {
-                                            "Versión instalada: v${BuildConfig.VERSION_NAME}"
-                                        },
-                                        style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.SemiBold),
-                                        color = if (hasUpdate) NeonEmerald else VexTextPrimary,
-                                    )
+                                            "Comprobación en tiempo real conectada a la nube."
+                                        }
+                                    }
                                     Text(
                                         text = when {
                                             hasUpdate && release.notes.isNotBlank() -> release.notes
                                             !updateStatusMessage.isNullOrBlank() -> updateStatusMessage
-                                            else -> "Comprobación en tiempo real conectada a la nube."
+                                            else -> liveSyncText
                                         },
                                         style = MaterialTheme.typography.bodySmall,
                                         color = VexTextSecondary,
@@ -423,6 +477,9 @@ fun SettingsScreen(
                                         Text(
                                             text = "Buscar actualizaciones",
                                             style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.SemiBold),
+                                            maxLines = 1,
+                                            softWrap = false,
+                                            overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
                                         )
                                     }
                                 }
@@ -443,7 +500,12 @@ fun SettingsScreen(
                                             .height(48.dp)
                                             .testTag("setting_download_update_button"),
                                     ) {
-                                        Text("Actualizar", style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Bold))
+                                        Text(
+                                            "Actualizar",
+                                            style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Bold),
+                                            maxLines = 1,
+                                            softWrap = false,
+                                        )
                                     }
                                 }
                             }

@@ -257,10 +257,13 @@ fun AppFeedCard(
                         )
                     }
                 }
+                Spacer(modifier = Modifier.width(8.dp))
                 Text(
                     text = "${formatCompactCount(app.downloadCount)} dl",
                     style = MaterialTheme.typography.labelSmall,
                     color = VexTextMuted,
+                    maxLines = 1,
+                    softWrap = false,
                 )
             }
 
@@ -472,15 +475,27 @@ fun InstallButton(
                 Text(
                     text = "${(progress * 100).toInt()}%",
                     style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.SemiBold),
+                    maxLines = 1,
+                    softWrap = false,
                 )
             }
             isInstalled -> {
                 Icon(Icons.Rounded.Check, contentDescription = null, modifier = Modifier.size(15.dp))
                 Spacer(modifier = Modifier.width(4.dp))
-                Text("Instalado", style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.SemiBold))
+                Text(
+                    "Instalado",
+                    style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.SemiBold),
+                    maxLines = 1,
+                    softWrap = false,
+                )
             }
             else -> {
-                Text("Obtener", style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.SemiBold))
+                Text(
+                    "Obtener",
+                    style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.SemiBold),
+                    maxLines = 1,
+                    softWrap = false,
+                )
             }
         }
     }

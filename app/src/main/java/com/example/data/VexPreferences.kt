@@ -36,6 +36,8 @@ data class VexSettingsState(
     val enableAnimations: Boolean = true,
     val lowEndMode: Boolean = false,
     val notificationsEnabled: Boolean = true,
+    val edgeLightsEnabled: Boolean = false,
+    val hasSeenNewYearFarewell2027: Boolean = false,
     val totalXp: Int = 0,
     val vexCoins: Int = 0,
     val streakDays: Int = 0,
@@ -237,6 +239,8 @@ class VexPreferences(
             enableAnimations = devicePrefs.getBoolean(KEY_ENABLE_ANIMATIONS, true),
             lowEndMode = devicePrefs.getBoolean(KEY_LOW_END_MODE, false),
             notificationsEnabled = devicePrefs.getBoolean(KEY_NOTIFICATIONS, true),
+            edgeLightsEnabled = devicePrefs.getBoolean(KEY_EDGE_LIGHTS, false),
+            hasSeenNewYearFarewell2027 = devicePrefs.getBoolean(KEY_SEEN_FAREWELL_2027, false),
             totalXp = acctPrefs.getInt(KEY_TOTAL_XP, 0),
             vexCoins = acctPrefs.getInt(KEY_VEX_COINS, 0),
             streakDays = activeStreak,
@@ -300,6 +304,16 @@ class VexPreferences(
     fun setNotificationsEnabled(enabled: Boolean) {
         devicePrefs.edit { putBoolean(KEY_NOTIFICATIONS, enabled) }
         _state.value = _state.value.copy(notificationsEnabled = enabled)
+    }
+
+    fun setEdgeLightsEnabled(enabled: Boolean) {
+        devicePrefs.edit { putBoolean(KEY_EDGE_LIGHTS, enabled) }
+        _state.value = _state.value.copy(edgeLightsEnabled = enabled)
+    }
+
+    fun markNewYearFarewell2027Seen() {
+        devicePrefs.edit { putBoolean(KEY_SEEN_FAREWELL_2027, true) }
+        _state.value = _state.value.copy(hasSeenNewYearFarewell2027 = true)
     }
 
     // --- Per-Account Social & Likes ---
@@ -616,6 +630,30 @@ class VexPreferences(
         return true
     }
 
+    /**
+     * Claims the exclusive limited-edition Fin de Año 2026 gift badge once per account,
+     * awarding a celebratory +100 XP and +100 VX bonus on the first claim.
+     */
+    fun claimNewYear2026Badge(): Boolean {
+        val current = _state.value
+        val key = VexBadge.FIN_DE_ANO_2026.key
+        if (key in current.unlockedBadgeKeys) return false
+        val newBadges = current.unlockedBadgeKeys + key
+        val newXp = (current.totalXp + 100).coerceAtLeast(0)
+        val newCoins = (current.vexCoins + 100).coerceAtLeast(0)
+        acctPrefs.edit {
+            putStringSet(KEY_UNLOCKED_BADGES, newBadges)
+            putInt(KEY_TOTAL_XP, newXp)
+            putInt(KEY_VEX_COINS, newCoins)
+        }
+        _state.value = current.copy(
+            unlockedBadgeKeys = newBadges,
+            totalXp = newXp,
+            vexCoins = newCoins,
+        )
+        return true
+    }
+
     fun markAvatarPhotoUploaded() {
         acctPrefs.edit { putBoolean(KEY_HAS_UPLOADED_AVATAR_PHOTO, true) }
         _state.value = _state.value.copy(hasUploadedAvatarPhoto = true)
@@ -739,6 +777,41 @@ class VexPreferences(
         )
     }
 
+    fun founderSetStreak(streakDays: Int) {
+        val safeDays = streakDays.coerceIn(0, 10_000)
+        val current = _state.value
+        acctPrefs.edit {
+            putInt(KEY_STREAK_DAYS, safeDays)
+            if (safeDays > 0) {
+                putString(KEY_LAST_CLAIM_DAY, todayKey())
+            }
+        }
+        _state.value = current.copy(
+            streakDays = safeDays,
+            claimedToday = if (safeDays > 0) true else current.claimedToday,
+        )
+    }
+
+    fun founderUnlockAllCosmetics() {
+        val current = _state.value
+        val allBanners = VexBanner.entries.map { it.key }.toSet()
+        val allEffects = VexAvatarEffect.entries.map { it.key }.toSet()
+        val allFrames = VexAvatarFrame.allKeys
+        val allPlates = VexNameplate.allKeys
+        acctPrefs.edit {
+            putStringSet(KEY_OWNED_BANNERS, allBanners)
+            putStringSet(KEY_OWNED_EFFECTS, allEffects)
+            putStringSet(KEY_UNLOCKED_FRAMES, allFrames)
+            putStringSet(KEY_UNLOCKED_NAMEPLATES, allPlates)
+        }
+        _state.value = current.copy(
+            ownedBannerKeys = allBanners,
+            ownedEffectKeys = allEffects,
+            unlockedAvatarFrameKeys = allFrames,
+            unlockedNameplateKeys = allPlates,
+        )
+    }
+
     fun resetLocalPreferences() {
         acctPrefs.edit { clear() }
         devicePrefs.edit { clear() }
@@ -760,6 +833,8 @@ class VexPreferences(
         const val KEY_ENABLE_ANIMATIONS = "enable_animations"
         const val KEY_LOW_END_MODE = "low_end_mode"
         const val KEY_NOTIFICATIONS = "notifications_enabled"
+        const val KEY_EDGE_LIGHTS = "edge_lights_enabled"
+        const val KEY_SEEN_FAREWELL_2027 = "seen_farewell_2027"
 
         // Account-scoped keys
         const val KEY_TOTAL_XP = "total_xp"

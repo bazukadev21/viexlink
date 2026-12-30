@@ -93,12 +93,13 @@ fun VexLogoMark(
             )
         }
         Image(
-            painter = painterResource(id = R.drawable.vexlink_logo),
+            painter = painterResource(id = R.drawable.vexlink_logo_clean),
             contentDescription = "Logotipo oficial de VexLink",
-            contentScale = ContentScale.Crop,
+            contentScale = ContentScale.Fit,
             modifier = Modifier
                 .fillMaxSize()
                 .clip(shape)
+                .background(Color(0xFF0B1324))
                 .border(
                     width = if (showNeonGlow) 1.3.dp else 0.9.dp,
                     brush = if (showNeonGlow) {

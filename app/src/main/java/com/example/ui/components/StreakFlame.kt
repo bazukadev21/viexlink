@@ -256,14 +256,16 @@ fun StreakPill(
     ) {
         Row(
             verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(4.dp),
-            modifier = Modifier.padding(horizontal = 9.dp, vertical = 5.dp),
+            horizontalArrangement = Arrangement.spacedBy(3.dp),
+            modifier = Modifier.padding(horizontal = 8.dp, vertical = 5.dp),
         ) {
             StreakFlameIcon(level = level, size = iconSize, animate = animate)
             Text(
                 text = if (streakDays > 0) "$streakDays" else "0",
                 style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Bold),
                 color = accentColor,
+                maxLines = 1,
+                softWrap = false,
             )
         }
     }

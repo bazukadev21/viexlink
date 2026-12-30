@@ -46,8 +46,9 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import com.example.ui.theme.HolidayCrimson
+import com.example.ui.theme.HolidayGold
 import com.example.ui.theme.NeonCyan
-import com.example.ui.theme.NeonViolet
 import com.example.ui.theme.VexObsidian
 import com.example.ui.theme.VexOutline
 import com.example.ui.theme.VexSurfaceLow
@@ -73,6 +74,7 @@ fun VexBottomNavBar(
     onPublishClick: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
+    val isChristmasSeason = rememberIsChristmasSeason()
     Surface(
         color = VexSurfaceLow,
         modifier = modifier.fillMaxWidth(),
@@ -116,11 +118,21 @@ fun VexBottomNavBar(
                             .size(48.dp)
                             .clip(CircleShape)
                             .background(
-                                Brush.linearGradient(
-                                    colors = listOf(VexTextPrimary, NeonCyan.copy(alpha = 0.88f))
-                                )
+                                if (isChristmasSeason) {
+                                    Brush.linearGradient(
+                                        colors = listOf(HolidayCrimson, HolidayGold)
+                                    )
+                                } else {
+                                    Brush.linearGradient(
+                                        colors = listOf(VexTextPrimary, NeonCyan.copy(alpha = 0.88f))
+                                    )
+                                }
                             )
-                            .border(0.8.dp, VexTextPrimary.copy(alpha = 0.25f), CircleShape)
+                            .border(
+                                if (isChristmasSeason) 1.2.dp else 0.8.dp,
+                                if (isChristmasSeason) HolidayGold.copy(alpha = 0.8f) else VexTextPrimary.copy(alpha = 0.25f),
+                                CircleShape,
+                            )
                             .clickable(
                                 interactionSource = remember { MutableInteractionSource() },
                                 indication = ripple(bounded = true),
@@ -134,6 +146,14 @@ fun VexBottomNavBar(
                             contentDescription = "Publicar APK",
                             tint = VexObsidian,
                             modifier = Modifier.size(26.dp),
+                        )
+                    }
+                    if (isChristmasSeason) {
+                        FestiveButtonSnowCap(
+                            visible = true,
+                            modifier = Modifier
+                                .align(Alignment.TopCenter)
+                                .size(width = 40.dp, height = 12.dp),
                         )
                     }
                 }
@@ -199,6 +219,7 @@ private fun NavTabItem(
             ),
             color = contentColor,
             maxLines = 1,
+            softWrap = false,
             overflow = TextOverflow.Ellipsis,
         )
     }

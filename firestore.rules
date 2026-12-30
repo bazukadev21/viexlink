@@ -28,9 +28,9 @@ service cloud.firestore {
     }
     function isValidBadges(list) {
       return list is list &&
-             list.size() <= 9 &&
+             list.size() <= 10 &&
              list.hasOnly([
-               'FOUNDER_CEO', 'COLABORADOR_OFICIAL', 'CREADOR_CONTENIDO',
+               'FOUNDER_CEO', 'COLABORADOR_OFICIAL', 'FIN_DE_ANO_2026', 'CREADOR_CONTENIDO',
                'VERIFICADO', 'AFILIADO', 'CREATOR_APK', 'BETA_TESTER',
                'TOP_CREADOR', 'APK_INNOVATOR'
              ]) &&
@@ -192,12 +192,14 @@ service cloud.firestore {
                           (!incoming().diff(existing()).affectedKeys().hasAny(['vexCoins']) ||
                            isFounderAdmin() ||
                            incoming().vexCoins <= (('vexCoins' in existing() ? existing().vexCoins : 0) + 500))) ||
-                         // Exclusive verified Founder Admin moderates badges, suspension & XP
+                         // Exclusive verified Founder Admin moderates badges, suspension, XP, streak & cosmetics
                          (isFounderAdmin() &&
                           incoming().userId == existing().userId &&
                           incoming().createdAt == existing().createdAt &&
                           incoming().diff(existing()).affectedKeys().hasOnly([
-                            'badges', 'suspended', 'totalXp', 'vexCoins', 'updatedAt'
+                            'badges', 'suspended', 'totalXp', 'vexCoins', 'streakDays',
+                            'unlockedFrameKeys', 'unlockedNameplateKeys', 'ownedBannerKeys',
+                            'ownedEffectKeys', 'updatedAt'
                           ]))
                        );
 
@@ -306,10 +308,15 @@ service cloud.firestore {
          incoming().authorId == existing().authorId &&
          incoming().createdAt == existing().createdAt &&
          incoming().reviewCount == existing().reviewCount + 1 &&
-         incoming().diff(existing()).affectedKeys().hasOnly(['ratingAvg', 'reviewCount', 'updatedAt']))
+         incoming().diff(existing()).affectedKeys().hasOnly(['ratingAvg', 'reviewCount', 'updatedAt'])) ||
+        // Action 4: Exclusive verified Founder Admin features/archives any APK
+        (isFounderAdmin() &&
+         incoming().authorId == existing().authorId &&
+         incoming().createdAt == existing().createdAt &&
+         incoming().diff(existing()).affectedKeys().hasOnly(['featured', 'status', 'updatedAt']))
       );
 
-      allow delete: if isSignedIn() && isValidId(appId) && existing().authorId == request.auth.uid;
+      allow delete: if isSignedIn() && isValidId(appId) && (existing().authorId == request.auth.uid || isFounderAdmin());
 
       // /apps/{appId}/reviews/{reviewId} - Community Reviews
       match /reviews/{reviewId} {
@@ -342,11 +349,11 @@ service cloud.firestore {
       }
     }
 
-    // /app_meta/{docId} - Read-only remote release metadata for real-time update checks
+    // /app_meta/{docId} - Remote release metadata & live Founder announcement
     match /app_meta/{docId} {
       allow get: if isSignedIn() && isValidId(docId);
       allow list: if false;
-      allow write: if false;
+      allow write: if isFounderAdmin() && isValidId(docId);
     }
   }
 }

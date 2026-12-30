@@ -1235,6 +1235,7 @@ private fun editMissionProgress(
         )
         VexBadge.FOUNDER_CEO -> Triple(1, 1, "Exclusiva")
         VexBadge.COLABORADOR_OFICIAL -> Triple(0, 1, "Asignada por Fundador")
+        VexBadge.FIN_DE_ANO_2026 -> Triple(0, 1, "Regalo en Inicio")
         VexBadge.CREADOR_CONTENIDO -> Triple(0, 1, "Asignada por Fundador")
     }
 }

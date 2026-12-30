@@ -25,6 +25,8 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
@@ -66,10 +68,9 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
-import androidx.credentials.ClearCredentialStateRequest
 import androidx.credentials.CredentialManager
 import com.example.ui.auth.onGoogleSignInClicked
-import kotlinx.coroutines.launch
+import androidx.compose.ui.text.style.TextOverflow
 import com.example.ui.theme.NeonCyan
 import com.example.ui.theme.NeonRose
 import com.example.ui.theme.NeonViolet
@@ -217,7 +218,8 @@ fun GuestSignInModal(
                         horizontalAlignment = Alignment.CenterHorizontally,
                         modifier = Modifier
                             .fillMaxWidth()
-                            .padding(horizontal = 24.dp, vertical = 22.dp),
+                            .verticalScroll(rememberScrollState())
+                            .padding(horizontal = 22.dp, vertical = 20.dp),
                     ) {
                         // Top bar with subtle iOS drag handle + close button
                         Box(modifier = Modifier.fillMaxWidth()) {
@@ -323,7 +325,10 @@ fun GuestSignInModal(
                                         ),
                                         color = if (active) VexTextPrimary else VexTextMuted,
                                         textAlign = TextAlign.Center,
-                                        modifier = Modifier.padding(vertical = 10.dp),
+                                        maxLines = 1,
+                                        softWrap = false,
+                                        overflow = TextOverflow.Ellipsis,
+                                        modifier = Modifier.padding(vertical = 10.dp, horizontal = 6.dp),
                                     )
                                 }
                             }
@@ -409,6 +414,9 @@ fun GuestSignInModal(
                                             Text(
                                                 text = "Continuar con Google",
                                                 style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.SemiBold),
+                                                maxLines = 1,
+                                                softWrap = false,
+                                                overflow = TextOverflow.Ellipsis,
                                             )
                                         }
                                     }
@@ -417,26 +425,21 @@ fun GuestSignInModal(
                                         onClick = {
                                             errorMessage = null
                                             isLoading = true
-                                            scope.launch {
-                                                try {
-                                                    credentialManager.clearCredentialState(ClearCredentialStateRequest())
-                                                } catch (_: Exception) {
-                                                }
-                                                onGoogleSignInClicked(
-                                                    context = context,
-                                                    credentialManager = credentialManager,
-                                                    onAuthSuccess = {
-                                                        isLoading = false
-                                                        onGoogleAuthSuccess()
-                                                    },
-                                                    onAuthError = { msg ->
-                                                        isLoading = false
-                                                        errorMessage = msg
-                                                    },
-                                                    scope = scope,
-                                                    onAuthCancelled = { isLoading = false },
-                                                )
-                                            }
+                                            onGoogleSignInClicked(
+                                                context = context,
+                                                credentialManager = credentialManager,
+                                                onAuthSuccess = {
+                                                    isLoading = false
+                                                    onGoogleAuthSuccess()
+                                                },
+                                                onAuthError = { msg ->
+                                                    isLoading = false
+                                                    errorMessage = msg
+                                                },
+                                                scope = scope,
+                                                onAuthCancelled = { isLoading = false },
+                                                forceAccountChooser = true,
+                                            )
                                         },
                                         enabled = !isLoading,
                                         shape = RoundedCornerShape(16.dp),
@@ -450,6 +453,9 @@ fun GuestSignInModal(
                                             text = "Crear o usar otra cuenta de Google",
                                             style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.SemiBold),
                                             color = NeonCyan,
+                                            maxLines = 1,
+                                            softWrap = false,
+                                            overflow = TextOverflow.Ellipsis,
                                         )
                                     }
 

@@ -7,6 +7,7 @@ import com.example.data.AppReleaseInfo
 import com.example.data.AppReview
 import com.example.data.CreatorPost
 import com.example.data.OfficialCatalog
+import com.example.data.StoreAnnouncement
 import com.example.data.UiState
 import com.example.data.UserInstall
 import com.example.data.UserProfile
@@ -27,6 +28,7 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.catch
+import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.map
@@ -106,13 +108,33 @@ class VexViewModel(
 
     private val _manualReleaseCheck = MutableStateFlow<AppReleaseInfo?>(null)
 
+    private val _lastLiveSyncMillis = MutableStateFlow(0L)
+    val lastLiveSyncMillis: StateFlow<Long> = _lastLiveSyncMillis.asStateFlow()
+
     val releaseInfoState: StateFlow<AppReleaseInfo?> =
         if (repository != null && !cloudUserId.isNullOrBlank()) {
-            repository.observeLatestRelease()
-                .catch { emit(null) }
-                .stateIn(viewModelScope, SharingStarted.WhileSubscribed(STOP_TIMEOUT_MS), null)
+            combine(
+                repository.observeLatestRelease().catch { emit(null) },
+                _manualReleaseCheck,
+            ) { live, manual ->
+                when {
+                    live == null -> manual
+                    manual == null -> live
+                    manual.versionCode > live.versionCode -> manual
+                    else -> live
+                }
+            }.stateIn(viewModelScope, SharingStarted.Eagerly, null)
         } else {
             _manualReleaseCheck.asStateFlow()
+        }
+
+    val announcementState: StateFlow<StoreAnnouncement?> =
+        if (repository != null && !cloudUserId.isNullOrBlank()) {
+            repository.observeAnnouncement()
+                .catch { emit(null) }
+                .stateIn(viewModelScope, SharingStarted.Eagerly, null)
+        } else {
+            MutableStateFlow<StoreAnnouncement?>(null).asStateFlow()
         }
 
     // Firestore streams — strictly gated behind cloudUserId != null
@@ -139,9 +161,12 @@ class VexViewModel(
     val communityAppsState: StateFlow<UiState<List<VexApp>>> =
         if (repository != null && !cloudUserId.isNullOrBlank()) {
             repository.observeCommunityApps()
-                .map<List<VexApp>, UiState<List<VexApp>>> { UiState.Success(it) }
+                .map<List<VexApp>, UiState<List<VexApp>>> { list ->
+                    _lastLiveSyncMillis.value = System.currentTimeMillis()
+                    UiState.Success(list)
+                }
                 .catch { error -> emitUnwrappedError("apps", error) }
-                .stateIn(viewModelScope, SharingStarted.WhileSubscribed(STOP_TIMEOUT_MS), UiState.Success(emptyList()))
+                .stateIn(viewModelScope, SharingStarted.Eagerly, UiState.Success(emptyList()))
         } else {
             MutableStateFlow<UiState<List<VexApp>>>(UiState.Success(emptyList())).asStateFlow()
         }
@@ -361,12 +386,12 @@ class VexViewModel(
         val cleanUnlocked = unlockedBadgeKeys.filter { it in VexBadge.publicKeys }
         if (repository == null || cloudUserId.isNullOrBlank()) {
             _localProfile.update { current ->
-                current?.copy(badges = (current.badges + cleanUnlocked).distinct().take(9))
+                current?.copy(badges = (current.badges + cleanUnlocked).distinct().take(10))
             }
             return
         }
         val currentBadges = currentProfileOrNull()?.badges.orEmpty()
-        val merged = (currentBadges + cleanUnlocked).distinct().take(9)
+        val merged = (currentBadges + cleanUnlocked).distinct().take(10)
         viewModelScope.launch {
             repository.syncEarnedBadges(merged)
         }
@@ -509,7 +534,7 @@ class VexViewModel(
             if (isFounder && VexBadge.FOUNDER_CEO.key in badges) add(VexBadge.FOUNDER_CEO.key)
             addAll(existingProtected.filter { it != VexBadge.FOUNDER_CEO.key })
             addAll(badges.filter { it in allowedPublic })
-        }.distinct().take(9)
+        }.distinct().take(10)
 
         viewModelScope.launch {
             _isSavingProfile.value = true
@@ -747,7 +772,7 @@ class VexViewModel(
         val next = if (badge.key in target.badges) {
             target.badges - badge.key
         } else {
-            (target.badges + badge.key).distinct().take(9)
+            (target.badges + badge.key).distinct().take(10)
         }
         viewModelScope.launch {
             repo.adminUpdateUserBadges(target.userId, next)
@@ -781,7 +806,7 @@ class VexViewModel(
         if (!repo.isCurrentUserFounderAdmin()) return
         val profile = currentProfileOrNull() ?: return
         val next = if (enable) {
-            (listOf(VexBadge.FOUNDER_CEO.key) + profile.badges).distinct().take(9)
+            (listOf(VexBadge.FOUNDER_CEO.key) + profile.badges).distinct().take(10)
         } else {
             profile.badges - VexBadge.FOUNDER_CEO.key
         }
@@ -830,6 +855,103 @@ class VexViewModel(
                 }
                 .onFailure {
                     _toastMessage.tryEmit(it.localizedMessage ?: "No se pudo actualizar el XP")
+                }
+        }
+    }
+
+    fun adminSetOwnStreak(streakDays: Int, onLocalApplied: () -> Unit) {
+        val repo = repository ?: return
+        if (!repo.isCurrentUserFounderAdmin()) return
+        val safeDays = streakDays.coerceIn(0, 10_000)
+        viewModelScope.launch {
+            repo.adminSetOwnStreak(safeDays)
+                .onSuccess {
+                    onLocalApplied()
+                    _toastMessage.tryEmit("Racha establecida en $safeDays días")
+                }
+                .onFailure {
+                    _toastMessage.tryEmit(it.localizedMessage ?: "No se pudo actualizar la racha")
+                }
+        }
+    }
+
+    fun adminUnlockAllOwnCosmetics(onLocalApplied: () -> Unit) {
+        val repo = repository ?: return
+        if (!repo.isCurrentUserFounderAdmin()) return
+        viewModelScope.launch {
+            repo.adminUnlockAllOwnCosmetics()
+                .onSuccess {
+                    onLocalApplied()
+                    _toastMessage.tryEmit("¡Todos tus marcos, banners, efectos y placas desbloqueados!")
+                }
+                .onFailure {
+                    _toastMessage.tryEmit(it.localizedMessage ?: "No se pudieron desbloquear cosméticos")
+                }
+        }
+    }
+
+    fun adminGrantUserBoost(
+        target: UserProfile,
+        addXp: Long = 0L,
+        addCoins: Long = 0L,
+        setStreak: Long? = null,
+        label: String,
+    ) {
+        val repo = repository ?: return
+        if (!repo.isCurrentUserFounderAdmin()) return
+        val nextXp = if (addXp != 0L) (target.totalXp + addXp).coerceIn(0L, 999_999_999L) else null
+        val nextCoins = if (addCoins != 0L) (target.vexCoins + addCoins).coerceIn(0L, 999_999_999L) else null
+        viewModelScope.launch {
+            repo.adminGrantUserBoost(target.userId, nextXp, nextCoins, setStreak)
+                .onSuccess {
+                    _toastMessage.tryEmit("$label aplicado a ${target.displayName}")
+                }
+                .onFailure {
+                    _toastMessage.tryEmit(it.localizedMessage ?: "No se pudo aplicar mejora")
+                }
+        }
+    }
+
+    fun adminSaveAnnouncement(title: String, message: String, active: Boolean) {
+        val repo = repository ?: return
+        if (!repo.isCurrentUserFounderAdmin()) return
+        viewModelScope.launch {
+            repo.adminSaveAnnouncement(title, message, active)
+                .onSuccess {
+                    _toastMessage.tryEmit(if (active) "Anuncio publicado en Inicio" else "Anuncio desactivado")
+                }
+                .onFailure {
+                    _toastMessage.tryEmit(it.localizedMessage ?: "No se pudo guardar el anuncio")
+                }
+        }
+    }
+
+    fun adminToggleAppFeatured(app: VexApp) {
+        val repo = repository ?: return
+        if (!repo.isCurrentUserFounderAdmin()) return
+        val next = !app.featured
+        viewModelScope.launch {
+            repo.adminToggleAppFeatured(app.id, next)
+                .onSuccess {
+                    _toastMessage.tryEmit(if (next) "${app.title} ahora está destacada" else "${app.title} ya no está destacada")
+                }
+                .onFailure {
+                    _toastMessage.tryEmit(it.localizedMessage ?: "No se pudo actualizar la app")
+                }
+        }
+    }
+
+    fun adminDeleteAnyApp(app: VexApp) {
+        val repo = repository ?: return
+        if (!repo.isCurrentUserFounderAdmin()) return
+        viewModelScope.launch {
+            repo.adminDeleteAnyApp(app.id)
+                .onSuccess {
+                    if (_selectedApp.value?.id == app.id) _selectedApp.value = null
+                    _toastMessage.tryEmit("${app.title} eliminada por moderación")
+                }
+                .onFailure {
+                    _toastMessage.tryEmit(it.localizedMessage ?: "No se pudo eliminar la app")
                 }
         }
     }

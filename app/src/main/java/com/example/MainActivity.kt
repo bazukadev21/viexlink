@@ -58,6 +58,9 @@ import com.example.ui.VexViewModel
 import com.example.ui.auth.signOutFromVexLink
 import com.example.ui.components.CreatePostSheet
 import com.example.ui.components.GuestSignInModal
+import com.example.ui.components.HolidayEdgeLightsBorderOverlay
+import com.example.ui.components.NewYearFarewellFullScreenOverlay
+import com.example.ui.components.shareVexLinkInvite
 import com.example.ui.components.PublishChoiceSheet
 import com.example.ui.components.StreakProgressModal
 import com.example.ui.components.VexBottomNavBar
@@ -70,6 +73,7 @@ import com.example.ui.screens.EditProfileScreen
 import com.example.ui.screens.ExploreScreen
 import com.example.ui.screens.FounderAdminScreen
 import com.example.ui.screens.HomeScreen
+import com.example.ui.screens.LeaderboardScreen
 import com.example.ui.screens.ProfileScreen
 import com.example.ui.screens.PublicProfileScreen
 import com.example.ui.screens.PublishScreen
@@ -178,8 +182,11 @@ private fun VexLinkMainShell(cloudUser: FirebaseUser?) {
     val isSavingProfile by viewModel.isSavingProfile.collectAsStateWithLifecycle()
     val isGeneratingAi by viewModel.isGeneratingAi.collectAsStateWithLifecycle()
     val latestRelease by viewModel.releaseInfoState.collectAsStateWithLifecycle()
+    val announcement by viewModel.announcementState.collectAsStateWithLifecycle()
     val isCheckingUpdates by viewModel.isCheckingUpdates.collectAsStateWithLifecycle()
     val updateStatusMessage by viewModel.updateStatusMessage.collectAsStateWithLifecycle()
+    val lastLiveSyncMillis by viewModel.lastLiveSyncMillis.collectAsStateWithLifecycle()
+    var showFarewellPreview by remember { mutableStateOf(false) }
 
     LaunchedEffect(vexPreferences) {
         viewModel.setInitialLocalPosts(vexPreferences.loadLocalPosts())
@@ -191,6 +198,7 @@ private fun VexLinkMainShell(cloudUser: FirebaseUser?) {
     var showApkStudio by remember { mutableStateOf(false) }
     var showSettings by remember { mutableStateOf(false) }
     var showFounderPanel by remember { mutableStateOf(false) }
+    var showLeaderboard by remember { mutableStateOf(false) }
     var showEditProfile by remember { mutableStateOf(false) }
     var showCreatePost by remember { mutableStateOf(false) }
     var showCosmeticsShop by remember { mutableStateOf(false) }
@@ -459,10 +467,11 @@ private fun VexLinkMainShell(cloudUser: FirebaseUser?) {
         }
     }
 
-    BackHandler(enabled = showFounderPanel || showCreatePost || showApkStudio || showPublisher || showSettings || showEditProfile || showPublishChoice || selectedCreator != null || selectedTab != VexTab.HOME) {
+    BackHandler(enabled = showLeaderboard || showFounderPanel || showCreatePost || showApkStudio || showPublisher || showSettings || showEditProfile || showPublishChoice || selectedCreator != null || selectedTab != VexTab.HOME) {
         when {
             showCreatePost -> showCreatePost = false
             showPublishChoice -> showPublishChoice = false
+            showLeaderboard -> showLeaderboard = false
             showFounderPanel -> showFounderPanel = false
             showApkStudio -> showApkStudio = false
             showPublisher -> showPublisher = false
@@ -473,6 +482,39 @@ private fun VexLinkMainShell(cloudUser: FirebaseUser?) {
         }
     }
 
+    if (showLeaderboard) {
+        Box(modifier = Modifier.fillMaxSize()) {
+            LeaderboardScreen(
+                allApps = allApps,
+                installs = installs,
+                installProgress = installProgress,
+                animateEffects = effectiveAnimations,
+                onBack = { showLeaderboard = false },
+                onOpenApp = viewModel::openAppDetail,
+                onInstallApp = ::handleInstall,
+                onPublishClick = {
+                    showLeaderboard = false
+                    requireAccount("Publicar o crear un APK") { showPublishChoice = true }
+                },
+            )
+            SnackbarHost(
+                hostState = snackbarHostState,
+                modifier = Modifier
+                    .align(androidx.compose.ui.Alignment.BottomCenter)
+                    .windowInsetsPadding(WindowInsets.safeDrawing)
+                    .padding(bottom = 16.dp),
+            ) { data ->
+                Snackbar(
+                    snackbarData = data,
+                    containerColor = VexSurfaceHigh,
+                    contentColor = VexTextPrimary,
+                    actionColor = NeonCyan,
+                )
+            }
+        }
+        return
+    }
+
     if (showFounderPanel && isFounderVerified) {
         val cloudCreators = (creatorsState as? UiState.Success)?.data.orEmpty()
         Box(modifier = Modifier.fillMaxSize()) {
@@ -480,7 +522,10 @@ private fun VexLinkMainShell(cloudUser: FirebaseUser?) {
                 myProfile = profile,
                 currentXp = settings.totalXp,
                 currentCoins = settings.vexCoins,
+                currentStreak = settings.streakDays,
                 cloudCreators = cloudCreators,
+                communityApps = cloudApps,
+                announcement = announcement,
                 animateEffects = effectiveAnimations,
                 onBack = { showFounderPanel = false },
                 onToggleOwnFounderBadge = { enable ->
@@ -491,13 +536,26 @@ private fun VexLinkMainShell(cloudUser: FirebaseUser?) {
                         vexPreferences.unlockFounderShowcaseLocally()
                     }
                 },
+                onUnlockAllOwnCosmetics = {
+                    viewModel.adminUnlockAllOwnCosmetics {
+                        vexPreferences.founderUnlockAllCosmetics()
+                    }
+                },
                 onSetOwnXpAndCoins = { newXp, newCoins, message ->
                     viewModel.adminSetOwnXpAndCoins(newXp, newCoins, message) {
                         vexPreferences.founderSetXpAndCoins(newXp, newCoins)
                     }
                 },
+                onSetOwnStreak = { streakDays ->
+                    viewModel.adminSetOwnStreak(streakDays) {
+                        vexPreferences.founderSetStreak(streakDays)
+                    }
+                },
                 onToggleCreatorBadge = { user, badge ->
                     viewModel.adminToggleUserBadge(user, badge)
+                },
+                onGrantCreatorBoost = { user, addXp, addCoins, setStreak, label ->
+                    viewModel.adminGrantUserBoost(user, addXp, addCoins, setStreak, label)
                 },
                 onSetCreatorSuspended = { user, suspend ->
                     viewModel.adminSetUserSuspended(user, suspend)
@@ -505,6 +563,15 @@ private fun VexLinkMainShell(cloudUser: FirebaseUser?) {
                 onOpenCreatorProfile = { user ->
                     showFounderPanel = false
                     viewModel.openCreatorProfile(user.userId, user.displayName, user.badges, user.photoBase64)
+                },
+                onSaveAnnouncement = { title, message, active ->
+                    viewModel.adminSaveAnnouncement(title, message, active)
+                },
+                onToggleAppFeatured = { app ->
+                    viewModel.adminToggleAppFeatured(app)
+                },
+                onDeleteAnyApp = { app ->
+                    viewModel.adminDeleteAnyApp(app)
                 },
             )
             SnackbarHost(
@@ -644,42 +711,58 @@ private fun VexLinkMainShell(cloudUser: FirebaseUser?) {
     }
 
     if (showSettings) {
-        SettingsScreen(
-            settings = settings,
-            isFounderVerified = isFounderVerified,
-            latestRelease = latestRelease,
-            isCheckingUpdates = isCheckingUpdates,
-            updateStatusMessage = updateStatusMessage,
-            onBack = { showSettings = false },
-            onOpenFounderPanel = {
-                if (isFounderVerified) {
-                    showSettings = false
-                    showFounderPanel = true
-                }
-            },
-            onToggleCompactFeed = vexPreferences::setCompactFeed,
-            onToggleAutoOpenLinks = vexPreferences::setAutoOpenLinks,
-            onToggleAnimations = vexPreferences::setEnableAnimations,
-            onToggleLowEndMode = { enabled ->
-                vexPreferences.setLowEndMode(enabled)
-                scope.launch {
-                    val msg = if (enabled) {
-                        "Modo bajos recursos activado · Ahorro de RAM y batería"
-                    } else {
-                        "Modo bajos recursos desactivado"
+        Box(modifier = Modifier.fillMaxSize()) {
+            SettingsScreen(
+                settings = settings,
+                isFounderVerified = isFounderVerified,
+                latestRelease = latestRelease,
+                isCheckingUpdates = isCheckingUpdates,
+                updateStatusMessage = updateStatusMessage,
+                lastLiveSyncMillis = lastLiveSyncMillis,
+                onBack = { showSettings = false },
+                onOpenFounderPanel = {
+                    if (isFounderVerified) {
+                        showSettings = false
+                        showFounderPanel = true
                     }
-                    snackbarHostState.showSnackbar(msg)
-                }
-            },
-            onToggleNotifications = vexPreferences::setNotificationsEnabled,
-            onCheckForUpdates = { viewModel.checkForUpdatesNow() },
-            onResetPreferences = {
-                vexPreferences.resetLocalPreferences()
-                scope.launch {
-                    snackbarHostState.showSnackbar("Ajustes y racha restablecidos")
-                }
-            },
-        )
+                },
+                onToggleCompactFeed = vexPreferences::setCompactFeed,
+                onToggleAutoOpenLinks = vexPreferences::setAutoOpenLinks,
+                onToggleAnimations = vexPreferences::setEnableAnimations,
+                onToggleEdgeLights = { enabled ->
+                    vexPreferences.setEdgeLightsEnabled(enabled)
+                    scope.launch {
+                        val msg = if (enabled) "Luces LED RGB activadas en los bordes" else "Luces LED desactivadas"
+                        snackbarHostState.showSnackbar(msg)
+                    }
+                },
+                onToggleLowEndMode = { enabled ->
+                    vexPreferences.setLowEndMode(enabled)
+                    scope.launch {
+                        val msg = if (enabled) {
+                            "Modo bajos recursos activado · Ahorro de RAM y batería"
+                        } else {
+                            "Modo bajos recursos desactivado"
+                        }
+                        snackbarHostState.showSnackbar(msg)
+                    }
+                },
+                onToggleNotifications = vexPreferences::setNotificationsEnabled,
+                onCheckForUpdates = { viewModel.checkForUpdatesNow() },
+                onResetPreferences = {
+                    vexPreferences.resetLocalPreferences()
+                    scope.launch {
+                        snackbarHostState.showSnackbar("Ajustes y racha restablecidos")
+                    }
+                },
+            )
+            if (settings.edgeLightsEnabled) {
+                HolidayEdgeLightsBorderOverlay(
+                    animate = effectiveAnimations,
+                    modifier = Modifier.windowInsetsPadding(WindowInsets.safeDrawing),
+                )
+            }
+        }
         return
     }
 
@@ -830,6 +913,29 @@ private fun VexLinkMainShell(cloudUser: FirebaseUser?) {
                         creatorNameplates = creatorNameplates,
                         creatorAvatarFrames = creatorAvatarFrames,
                         onStreakClick = { showStreakModal = true },
+                        onLeaderboardClick = { showLeaderboard = true },
+                        onClaimNewYearBadge = {
+                            requireAccount("Reclamar la etiqueta exclusiva Fin de Año 2026") {
+                                val claimedNow = vexPreferences.claimNewYear2026Badge()
+                                if (claimedNow) {
+                                    viewModel.syncEarnedBadges(vexPreferences.state.value.unlockedBadgeKeys)
+                                    scope.launch {
+                                        snackbarHostState.showSnackbar("¡Reclamaste Fin de Año 2026! +100 XP · +100 VX")
+                                    }
+                                } else {
+                                    scope.launch {
+                                        snackbarHostState.showSnackbar("Ya tienes la etiqueta exclusiva Fin de Año 2026 en tu perfil")
+                                    }
+                                }
+                            }
+                        },
+                        onInviteFriends = {
+                            shareVexLinkInvite(context, profile?.resolvedPublicId.orEmpty())
+                        },
+                        onPreviewFarewell = {
+                            showFarewellPreview = true
+                        },
+                        announcement = announcement,
                     )
                     VexTab.EXPLORE -> ExploreScreen(
                         creatorsState = creatorsState,
@@ -897,6 +1003,9 @@ private fun VexLinkMainShell(cloudUser: FirebaseUser?) {
                         },
                     )
                 }
+            }
+            if (settings.edgeLightsEnabled) {
+                HolidayEdgeLightsBorderOverlay(animate = effectiveAnimations)
             }
         }
     }
@@ -1182,6 +1291,37 @@ private fun VexLinkMainShell(cloudUser: FirebaseUser?) {
             dismissButton = {
                 TextButton(onClick = { dismissedUpdateVersion = pendingRelease.versionCode }) {
                     Text("Más tarde", color = VexTextSecondary)
+                }
+            },
+        )
+    }
+
+    val farewellCal = remember { java.util.Calendar.getInstance() }
+    val isJan2027OrLater = farewellCal.get(java.util.Calendar.YEAR) >= 2027 &&
+        farewellCal.get(java.util.Calendar.MONTH) == java.util.Calendar.JANUARY
+    val shouldShowFarewell = showFarewellPreview || (isJan2027OrLater && !settings.hasSeenNewYearFarewell2027)
+    if (shouldShowFarewell) {
+        val displayYear = if (farewellCal.get(java.util.Calendar.YEAR) >= 2027) {
+            farewellCal.get(java.util.Calendar.YEAR)
+        } else 2027
+        NewYearFarewellFullScreenOverlay(
+            year = displayYear,
+            animate = effectiveAnimations,
+            onContinue = {
+                showFarewellPreview = false
+                if (isJan2027OrLater) {
+                    vexPreferences.markNewYearFarewell2027Seen()
+                }
+                val claimed = vexPreferences.claimNewYear2026Badge()
+                if (claimed) {
+                    viewModel.syncEarnedBadges(vexPreferences.state.value.unlockedBadgeKeys)
+                    scope.launch {
+                        snackbarHostState.showSnackbar("¡Feliz $displayYear! Recibiste Fin de Año 2026 (+100 XP · +100 VX)")
+                    }
+                } else {
+                    scope.launch {
+                        snackbarHostState.showSnackbar("¡Que este $displayYear sea de muchas bendiciones!")
+                    }
                 }
             },
         )

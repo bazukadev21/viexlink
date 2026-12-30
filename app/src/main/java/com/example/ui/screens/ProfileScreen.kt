@@ -248,7 +248,12 @@ fun ProfileScreen(
                         ) {
                             Icon(Icons.Rounded.AccountCircle, contentDescription = null, modifier = Modifier.size(16.dp))
                             Spacer(modifier = Modifier.width(5.dp))
-                            Text("Google", style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.Bold))
+                            Text(
+                                "Google",
+                                style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.Bold),
+                                maxLines = 1,
+                                softWrap = false,
+                            )
                         }
                     }
                 }
@@ -313,11 +318,14 @@ fun ProfileScreen(
                                 nameplate = activeNameplate,
                                 animate = settings.effectiveAnimations,
                                 compact = false,
+                                modifier = Modifier.weight(1f, fill = false),
                             ) {
                                 Text(
                                     text = displayedName,
                                     style = MaterialTheme.typography.headlineSmall.copy(fontWeight = FontWeight.Bold),
                                     color = VexTextPrimary,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
                                 )
                             }
                             IconButton(
@@ -354,6 +362,8 @@ fun ProfileScreen(
                                     text = "ID: $displayedPublicId",
                                     style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.SemiBold),
                                     color = NeonCyan,
+                                    maxLines = 1,
+                                    softWrap = false,
                                 )
                                 Icon(
                                     imageVector = Icons.Rounded.ContentCopy,
@@ -493,6 +503,8 @@ fun ProfileScreen(
                             text = "Nuevo post",
                             style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.SemiBold),
                             color = NeonCyan,
+                            maxLines = 1,
+                            softWrap = false,
                         )
                     }
                 }
