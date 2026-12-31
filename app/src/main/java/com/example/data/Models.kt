@@ -423,6 +423,7 @@ data class VexApp(
     val apkFileName: String = "",
     val apkSizeLabel: String = "",
     val iconBase64: String = "",
+    val bannerBase64: String = "",
     val screenshotsBase64: List<String> = emptyList(),
     val presetBannerKey: String = "",
     val downloadCount: Long = 0L,

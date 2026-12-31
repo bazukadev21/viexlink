@@ -169,7 +169,7 @@ fun SettingsScreen(
                                 ),
                             )
                             Text(
-                                text = "v1.0 · Tienda de APKs & creadores",
+                                text = "v${BuildConfig.VERSION_NAME} (build ${BuildConfig.VERSION_CODE}) · Tienda de APKs & creadores",
                                 style = MaterialTheme.typography.bodySmall,
                                 color = VexTextSecondary,
                             )

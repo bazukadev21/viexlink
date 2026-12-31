@@ -159,6 +159,9 @@ fun AppFeedCard(
     modifier: Modifier = Modifier,
 ) {
     val showcase = remember(app.id) { OfficialCatalog.showcaseMeta[app.id] }
+    val bannerBitmap = remember(app.bannerBase64) {
+        if (app.bannerBase64.isNotBlank()) ImageUtils.decodeBase64ToBitmap(app.bannerBase64)?.asImageBitmap() else null
+    }
     val hasBase64Shots = app.screenshotsBase64.isNotEmpty()
     val presetShotResIds = remember(app.id, app.presetBannerKey) {
         showcase?.screenshotResIds
@@ -267,20 +270,63 @@ fun AppFeedCard(
                 )
             }
 
-            // 2. Clean Screenshot Carousel — zero text or overlays on images
-            if (hasBase64Shots || presetShotResIds.isNotEmpty()) {
+            // 2. Custom App Banner (if uploaded) or Clean Screenshot Carousel
+            if (bannerBitmap != null || hasBase64Shots || presetShotResIds.isNotEmpty()) {
                 Spacer(modifier = Modifier.height(14.dp))
-                LazyRow(
-                    horizontalArrangement = Arrangement.spacedBy(10.dp),
-                    modifier = Modifier.fillMaxWidth(),
-                ) {
-                    if (hasBase64Shots) {
-                        items(app.screenshotsBase64) { shot ->
-                            val bmp = remember(shot) { ImageUtils.decodeBase64ToBitmap(shot)?.asImageBitmap() }
-                            if (bmp != null) {
+                if (bannerBitmap != null && !hasBase64Shots) {
+                    Image(
+                        bitmap = bannerBitmap,
+                        contentDescription = "Banner de ${app.title}",
+                        contentScale = ContentScale.Crop,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(152.dp)
+                            .clip(RoundedCornerShape(14.dp))
+                            .border(0.6.dp, VexOutline, RoundedCornerShape(14.dp)),
+                    )
+                } else {
+                    LazyRow(
+                        horizontalArrangement = Arrangement.spacedBy(10.dp),
+                        modifier = Modifier.fillMaxWidth(),
+                    ) {
+                        if (bannerBitmap != null) {
+                            item(key = "banner_${app.id}") {
                                 Image(
-                                    bitmap = bmp,
+                                    bitmap = bannerBitmap,
+                                    contentDescription = "Banner de ${app.title}",
+                                    contentScale = ContentScale.Crop,
+                                    modifier = Modifier
+                                        .width(268.dp)
+                                        .height(142.dp)
+                                        .clip(RoundedCornerShape(14.dp))
+                                        .border(0.6.dp, VexOutline, RoundedCornerShape(14.dp)),
+                                )
+                            }
+                        }
+                        if (hasBase64Shots) {
+                            items(app.screenshotsBase64) { shot ->
+                                val bmp = remember(shot) { ImageUtils.decodeBase64ToBitmap(shot)?.asImageBitmap() }
+                                if (bmp != null) {
+                                    Image(
+                                        bitmap = bmp,
+                                        contentDescription = "Captura de ${app.title}",
+                                        contentScale = ContentScale.Crop,
+                                        modifier = Modifier
+                                            .width(244.dp)
+                                            .height(142.dp)
+                                            .clip(RoundedCornerShape(14.dp))
+                                            .border(0.6.dp, VexOutline, RoundedCornerShape(14.dp)),
+                                    )
+                                }
+                            }
+                        } else if (bannerBitmap == null) {
+                            items(presetShotResIds) { resId ->
+                                val previewPainter = if (LocalInspectionMode.current) painterResource(resId) else null
+                                AsyncImage(
+                                    model = resId,
                                     contentDescription = "Captura de ${app.title}",
+                                    placeholder = previewPainter,
+                                    error = previewPainter,
                                     contentScale = ContentScale.Crop,
                                     modifier = Modifier
                                         .width(244.dp)
@@ -289,22 +335,6 @@ fun AppFeedCard(
                                         .border(0.6.dp, VexOutline, RoundedCornerShape(14.dp)),
                                 )
                             }
-                        }
-                    } else {
-                        items(presetShotResIds) { resId ->
-                            val previewPainter = if (LocalInspectionMode.current) painterResource(resId) else null
-                            AsyncImage(
-                                model = resId,
-                                contentDescription = "Captura de ${app.title}",
-                                placeholder = previewPainter,
-                                error = previewPainter,
-                                contentScale = ContentScale.Crop,
-                                modifier = Modifier
-                                    .width(244.dp)
-                                    .height(142.dp)
-                                    .clip(RoundedCornerShape(14.dp))
-                                    .border(0.6.dp, VexOutline, RoundedCornerShape(14.dp)),
-                            )
                         }
                     }
                 }

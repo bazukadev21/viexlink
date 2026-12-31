@@ -1,6 +1,7 @@
 package com.example.ui.screens
 
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -46,6 +47,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.layout.ContentScale
 import android.content.ClipData
 import android.content.ClipboardManager
@@ -62,6 +64,7 @@ import androidx.compose.ui.unit.dp
 import coil.compose.AsyncImage
 import com.example.R
 import com.example.data.CreatorPost
+import com.example.data.ImageUtils
 import com.example.data.UserProfile
 import com.example.data.VexApp
 import com.example.data.VexAvatarEffect
@@ -560,6 +563,9 @@ private fun ProfileAppCard(
     app: VexApp,
     onClick: () -> Unit,
 ) {
+    val customBannerBmp = remember(app.bannerBase64) {
+        if (app.bannerBase64.isNotBlank()) ImageUtils.decodeBase64ToBitmap(app.bannerBase64)?.asImageBitmap() else null
+    }
     val bannerRes = remember(app.presetBannerKey) {
         resolvePresetBanner(app.presetBannerKey) ?: R.drawable.img_auth_hero
     }
@@ -584,14 +590,23 @@ private fun ProfileAppCard(
                     .height(148.dp)
                     .clip(RoundedCornerShape(topStart = 20.dp, topEnd = 20.dp)),
             ) {
-                AsyncImage(
-                    model = bannerRes,
-                    contentDescription = app.title,
-                    placeholder = previewPainter,
-                    error = previewPainter,
-                    contentScale = ContentScale.Crop,
-                    modifier = Modifier.fillMaxSize(),
-                )
+                if (customBannerBmp != null) {
+                    Image(
+                        bitmap = customBannerBmp,
+                        contentDescription = app.title,
+                        contentScale = ContentScale.Crop,
+                        modifier = Modifier.fillMaxSize(),
+                    )
+                } else {
+                    AsyncImage(
+                        model = bannerRes,
+                        contentDescription = app.title,
+                        placeholder = previewPainter,
+                        error = previewPainter,
+                        contentScale = ContentScale.Crop,
+                        modifier = Modifier.fillMaxSize(),
+                    )
+                }
                 Box(
                     modifier = Modifier
                         .fillMaxSize()

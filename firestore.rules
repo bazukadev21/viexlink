@@ -117,6 +117,7 @@ service cloud.firestore {
              (!('apkFileName' in data) || (data.apkFileName is string && data.apkFileName.size() <= 120)) &&
              (!('apkSizeLabel' in data) || (data.apkSizeLabel is string && data.apkSizeLabel.size() <= 30)) &&
              (!('iconBase64' in data) || (data.iconBase64 is string && data.iconBase64.size() <= 120000)) &&
+             (!('bannerBase64' in data) || (data.bannerBase64 is string && data.bannerBase64.size() <= 180000)) &&
              (!('screenshotsBase64' in data) || (
                data.screenshotsBase64 is list &&
                data.screenshotsBase64.size() <= 3 &&
@@ -280,7 +281,7 @@ service cloud.firestore {
                        incoming().keys().hasOnly([
                          'authorId', 'authorName', 'authorPhotoBase64', 'authorBadges',
                          'title', 'version', 'category', 'description', 'apkUrl',
-                         'apkFileName', 'apkSizeLabel', 'iconBase64', 'screenshotsBase64',
+                         'apkFileName', 'apkSizeLabel', 'iconBase64', 'bannerBase64', 'screenshotsBase64',
                          'presetBannerKey', 'downloadCount', 'ratingAvg', 'reviewCount',
                          'featured', 'status', 'createdAt', 'updatedAt'
                        ]) &&
@@ -293,7 +294,7 @@ service cloud.firestore {
          incoming().createdAt == existing().createdAt &&
          incoming().diff(existing()).affectedKeys().hasOnly([
            'title', 'version', 'category', 'description', 'apkUrl',
-           'apkFileName', 'apkSizeLabel', 'iconBase64', 'screenshotsBase64',
+           'apkFileName', 'apkSizeLabel', 'iconBase64', 'bannerBase64', 'screenshotsBase64',
            'presetBannerKey', 'authorName', 'authorPhotoBase64', 'authorBadges',
            'status', 'featured', 'updatedAt'
          ])) ||

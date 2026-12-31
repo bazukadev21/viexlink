@@ -175,51 +175,29 @@ object ApkDirectInstaller {
 
             val contentType = conn.contentType?.lowercase().orEmpty()
             if (contentType.contains("text/html")) {
-                return@withContext DirectDownloadResult.RequiresExternalPage(cleanUrl, platformName)
-            }
-
-            val totalBytes = conn.contentLengthLong.coerceAtLeast(-1L)
-            val startTime = System.currentTimeMillis()
-            var downloaded = 0L
-            var lastReport = 0L
-            val firstFour = ByteArray(4)
-            var firstFourCount = 0
-
-            conn.inputStream.use { input ->
-                FileOutputStream(targetFile).use { output ->
-                    val buffer = ByteArray(16 * 1024)
-                    while (true) {
-                        val read = input.read(buffer)
-                        if (read <= 0) break
-                        if (firstFourCount < 4) {
-                            val toCopy = minOf(4 - firstFourCount, read)
-                            System.arraycopy(buffer, 0, firstFour, firstFourCount, toCopy)
-                            firstFourCount += toCopy
-                        }
-                        output.write(buffer, 0, read)
-                        downloaded += read
-
-                        val now = System.currentTimeMillis()
-                        if (now - lastReport >= 100L || (totalBytes > 0 && downloaded >= totalBytes)) {
-                            val elapsedSec = ((now - startTime).coerceAtLeast(1L)) / 1000.0
-                            val speed = (downloaded / elapsedSec).toLong()
-                            onProgress(downloaded, totalBytes, speed)
-                            lastReport = now
-                        }
+                // Handle Google Drive virus-scan confirmation HTML page for large APKs
+                if (currentUrl.contains("drive.google.com") || currentUrl.contains("drive.usercontent.google.com")) {
+                    val html = try {
+                        conn.inputStream.bufferedReader().use { it.readText().take(65_536) }
+                    } catch (_: Exception) {
+                        ""
                     }
-                    output.flush()
+                    val uuidMatch = Regex("name=\"uuid\"\\s+value=\"([^\"]+)\"").find(html)
+                    val idMatch = Regex("name=\"id\"\\s+value=\"([^\"]+)\"").find(html)
+                        ?: Regex("[?&]id=([a-zA-Z0-9_-]+)").find(currentUrl)
+                    val actionMatch = Regex("action=\"(https://[^\"]+)\"").find(html)
+                    if (idMatch != null) {
+                        val base = actionMatch?.groupValues?.get(1) ?: "https://drive.usercontent.google.com/download"
+                        val uuidPart = if (uuidMatch != null) "&uuid=${uuidMatch.groupValues[1]}" else ""
+                        val confirmedUrl = "$base?id=${idMatch.groupValues[1]}&export=download&confirm=t$uuidPart"
+                        conn.disconnect()
+                        return@withContext downloadConfirmedUrl(targetFile, fileName, confirmedUrl, cleanUrl, platformName, onProgress)
+                    }
                 }
-            }
-
-            val isZipBinary = firstFourCount >= 4 &&
-                firstFour[0] == 0x50.toByte() &&
-                firstFour[1] == 0x4B.toByte()
-            if (!isZipBinary) {
-                targetFile.delete()
                 return@withContext DirectDownloadResult.RequiresExternalPage(cleanUrl, platformName)
             }
 
-            DirectDownloadResult.Success(targetFile, fileName)
+            return@withContext streamConnectionToFile(conn, targetFile, fileName, cleanUrl, platformName, onProgress)
         } catch (e: Exception) {
             targetFile.delete()
             DirectDownloadResult.Error(
@@ -228,6 +206,120 @@ object ApkDirectInstaller {
         } finally {
             connection?.disconnect()
         }
+    }
+
+    private fun downloadConfirmedUrl(
+        targetFile: File,
+        fileName: String,
+        confirmedUrl: String,
+        fallbackUrl: String,
+        platformName: String,
+        onProgress: (downloadedBytes: Long, totalBytes: Long, bytesPerSec: Long) -> Unit,
+    ): DirectDownloadResult {
+        var conn: HttpURLConnection? = null
+        return try {
+            conn = (URL(confirmedUrl).openConnection() as HttpURLConnection).apply {
+                instanceFollowRedirects = true
+                connectTimeout = CONNECT_TIMEOUT_MS
+                readTimeout = READ_TIMEOUT_MS
+                requestMethod = "GET"
+                setRequestProperty("User-Agent", "VexLink-Android-Installer/1.1")
+            }
+            if (conn.responseCode !in 200..299 || conn.contentType?.lowercase()?.contains("text/html") == true) {
+                DirectDownloadResult.RequiresExternalPage(fallbackUrl, platformName)
+            } else {
+                streamConnectionToFile(conn, targetFile, fileName, fallbackUrl, platformName, onProgress)
+            }
+        } catch (_: Exception) {
+            targetFile.delete()
+            DirectDownloadResult.RequiresExternalPage(fallbackUrl, platformName)
+        } finally {
+            conn?.disconnect()
+        }
+    }
+
+    private fun streamConnectionToFile(
+        conn: HttpURLConnection,
+        targetFile: File,
+        fileName: String,
+        fallbackUrl: String,
+        platformName: String,
+        onProgress: (downloadedBytes: Long, totalBytes: Long, bytesPerSec: Long) -> Unit,
+    ): DirectDownloadResult {
+        val totalBytes = conn.contentLengthLong.coerceAtLeast(-1L)
+        val startTime = System.currentTimeMillis()
+        var downloaded = 0L
+        var lastReport = 0L
+        val firstFour = ByteArray(4)
+        var firstFourCount = 0
+
+        conn.inputStream.use { input ->
+            FileOutputStream(targetFile).use { output ->
+                val buffer = ByteArray(16 * 1024)
+                while (true) {
+                    val read = input.read(buffer)
+                    if (read <= 0) break
+                    if (firstFourCount < 4) {
+                        val toCopy = minOf(4 - firstFourCount, read)
+                        System.arraycopy(buffer, 0, firstFour, firstFourCount, toCopy)
+                        firstFourCount += toCopy
+                    }
+                    output.write(buffer, 0, read)
+                    downloaded += read
+
+                    val now = System.currentTimeMillis()
+                    if (now - lastReport >= 100L || (totalBytes > 0 && downloaded >= totalBytes)) {
+                        val elapsedSec = ((now - startTime).coerceAtLeast(1L)) / 1000.0
+                        val speed = (downloaded / elapsedSec).toLong()
+                        onProgress(downloaded, totalBytes, speed)
+                        lastReport = now
+                    }
+                }
+                output.flush()
+            }
+        }
+
+        val isZipBinary = firstFourCount >= 4 &&
+            firstFour[0] == 0x50.toByte() &&
+            firstFour[1] == 0x4B.toByte()
+        if (!isZipBinary) {
+            targetFile.delete()
+            return DirectDownloadResult.RequiresExternalPage(fallbackUrl, platformName)
+        }
+
+        return DirectDownloadResult.Success(targetFile, fileName)
+    }
+
+    data class ApkArchiveInfo(
+        val appLabel: String,
+        val packageName: String,
+        val versionName: String,
+    )
+
+    @Suppress("DEPRECATION")
+    fun readApkArchiveInfo(context: Context, apkFile: File): ApkArchiveInfo? = try {
+        val pm = context.packageManager
+        val info = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+            pm.getPackageArchiveInfo(
+                apkFile.absolutePath,
+                android.content.pm.PackageManager.PackageInfoFlags.of(0),
+            )
+        } else {
+            pm.getPackageArchiveInfo(apkFile.absolutePath, 0)
+        }
+        if (info?.packageName.isNullOrBlank()) null
+        else {
+            info.applicationInfo?.sourceDir = apkFile.absolutePath
+            info.applicationInfo?.publicSourceDir = apkFile.absolutePath
+            val label = info.applicationInfo?.let { pm.getApplicationLabel(it).toString() }.orEmpty()
+            ApkArchiveInfo(
+                appLabel = label.ifBlank { info.packageName },
+                packageName = info.packageName,
+                versionName = info.versionName.orEmpty().ifBlank { "1.0" },
+            )
+        }
+    } catch (_: Exception) {
+        null
     }
 
     suspend fun copyUriToApkCache(

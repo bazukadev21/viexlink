@@ -569,6 +569,7 @@ class VexViewModel(
         apkFileName: String,
         apkSizeLabel: String,
         iconBase64: String?,
+        bannerBase64: String? = null,
         screenshotsBase64: List<String>,
         presetBannerKey: String,
         onPublished: () -> Unit,
@@ -591,6 +592,7 @@ class VexViewModel(
                 apkFileName = apkFileName,
                 apkSizeLabel = apkSizeLabel,
                 iconBase64 = iconBase64.orEmpty(),
+                bannerBase64 = bannerBase64.orEmpty(),
                 screenshotsBase64 = screenshotsBase64.take(3),
                 presetBannerKey = presetBannerKey,
                 downloadCount = 1L,
@@ -619,6 +621,7 @@ class VexViewModel(
                     apkFileName = apkFileName,
                     apkSizeLabel = apkSizeLabel,
                     iconBase64 = iconBase64,
+                    bannerBase64 = bannerBase64,
                     screenshotsBase64 = screenshotsBase64,
                     presetBannerKey = presetBannerKey,
                 ).onSuccess {

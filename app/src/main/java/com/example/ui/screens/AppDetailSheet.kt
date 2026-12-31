@@ -449,6 +449,22 @@ fun AppDetailSheet(
                 }
             }
 
+            val customBannerBmp = remember(app.bannerBase64) {
+                if (app.bannerBase64.isNotBlank()) ImageUtils.decodeBase64ToBitmap(app.bannerBase64)?.asImageBitmap() else null
+            }
+            if (customBannerBmp != null) {
+                Image(
+                    bitmap = customBannerBmp,
+                    contentDescription = "Banner de ${app.title}",
+                    contentScale = ContentScale.Crop,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .aspectRatio(16f / 9f)
+                        .clip(RoundedCornerShape(16.dp))
+                        .border(1.dp, VexOutline, RoundedCornerShape(16.dp)),
+                )
+            }
+
             // Screenshots (Base64 uploads or swipeable Showcase Drawables) or Preset Banner
             if (app.screenshotsBase64.isNotEmpty()) {
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {

@@ -137,22 +137,20 @@ jobs:
             TAG="v1.0-latest"
           fi
           NOTES="$(cat <<'EOF'
-          Nueva compilación de VexLink lista para instalar en Android.
-          - Calendario superior de próximas actualizaciones (Chat entre usuarios, Torneos, Sync Pro)
-          - Invitación a amigos y opción de compartir APKs
-          - Cuenta regresiva exacta en tiempo real con hora en vivo, minutos restantes y premios
-          - Botones decorados de Navidad (se retiran automáticamente el 31 a las 12 AM)
-          - Sorpresa en pantalla completa "¡La temporada se ha ido!" con fuegos artificiales y regalo
-          - Etiqueta exclusiva animada "Fin de Año 2026" y ventana de información al tocar cualquier badge
-          - Tira de luces LED RGB en los bordes (apagada por defecto en Ajustes)
-          - Actualizaciones en tiempo real con indicador EN VIVO y sincronización instantánea
+          VexLink v1.1 (build 2) lista para instalar y probar actualizaciones automáticas.
+          - Banner 16:9 personalizado al subir APKs con vista previa en vivo y estilos listos
+          - Instalador directo corregido: verifica paquete real y nunca instala otro archivo por error
+          - Descarga directa mejorada (GitHub Releases, Dropbox y confirmación automática de Google Drive)
+          - Escáner VexShield animado con advertencia y compromiso al publicar o instalar
+          - Versión real visible en Ajustes (v1.1 build 2) lista para pruebas de actualización en vivo
+          - Arranque protegido y Google Sign-In verificado
           EOF
           )"
           if gh release view "$TAG" >/dev/null 2>&1; then
             echo "Updating existing release $TAG..."
             gh release upload "$TAG" VexLink-latest.apk --clobber
-            gh release edit "$TAG" --title "VexLink APK Release" --notes "$NOTES" --latest
+            gh release edit "$TAG" --title "VexLink v1.1 APK Release" --notes "$NOTES" --latest
           else
             echo "Creating new release $TAG..."
-            gh release create "$TAG" VexLink-latest.apk --title "VexLink APK Release" --notes "$NOTES" --latest
+            gh release create "$TAG" VexLink-latest.apk --title "VexLink v1.1 APK Release" --notes "$NOTES" --latest
           fi

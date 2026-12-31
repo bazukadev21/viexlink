@@ -17,6 +17,7 @@ import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -37,6 +38,7 @@ import androidx.compose.material.icons.rounded.Android
 import androidx.compose.material.icons.rounded.AttachFile
 import androidx.compose.material.icons.rounded.AutoAwesome
 import androidx.compose.material.icons.rounded.Close
+import androidx.compose.material.icons.rounded.Image
 import androidx.compose.material.icons.rounded.Link
 import androidx.compose.material.icons.rounded.RocketLaunch
 import androidx.compose.material.icons.rounded.Shield
@@ -55,7 +57,6 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -65,12 +66,16 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import com.example.R
 import com.example.data.APP_CATEGORIES
 import com.example.data.ApkSecurityReport
 import com.example.data.ApkSecurityScanner
@@ -114,6 +119,7 @@ fun PublishScreen(
         apkFileName: String,
         apkSizeLabel: String,
         iconBase64: String?,
+        bannerBase64: String?,
         screenshotsBase64: List<String>,
         presetBannerKey: String,
     ) -> Unit,
@@ -131,9 +137,9 @@ fun PublishScreen(
     var apkFileName by remember { mutableStateOf("") }
     var apkSizeLabel by remember { mutableStateOf("") }
     var selectedApkUri by remember { mutableStateOf<Uri?>(null) }
-    // Dual publisher tab: 0 = Archivo .apk local, 1 = Enlace externo (MediaFire / Drive / MEGA)
-    var downloadMethodTab by remember { mutableIntStateOf(0) }
     var iconBase64 by remember { mutableStateOf<String?>(null) }
+    var bannerBase64 by remember { mutableStateOf<String?>(null) }
+    var selectedPresetBanner by remember { mutableStateOf("hyperlauncher") }
     val screenshots = remember { mutableStateListOf<String>() }
     var validationError by remember { mutableStateOf<String?>(null) }
 
@@ -196,6 +202,18 @@ fun PublishScreen(
             scope.launch {
                 val b64 = ImageUtils.uriToBase64Thumbnail(context, uri, maxDimensionPx = 200, jpegQuality = 76)
                 if (b64 != null) iconBase64 = b64
+            }
+        }
+    }
+
+    // Zero-permission Android Photo Picker for 16:9 App Banner
+    val bannerPicker = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.PickVisualMedia()
+    ) { uri ->
+        if (uri != null) {
+            scope.launch {
+                val b64 = ImageUtils.uriToBase64Thumbnail(context, uri, maxDimensionPx = 640, jpegQuality = 72)
+                if (b64 != null) bannerBase64 = b64
             }
         }
     }
@@ -340,6 +358,214 @@ fun PublishScreen(
                             style = MaterialTheme.typography.bodySmall,
                             color = VexTextSecondary,
                         )
+                    }
+                }
+            }
+
+            // 16:9 App Banner Picker with live preview & built-in presets
+            val bannerBmp = remember(bannerBase64) {
+                bannerBase64?.let { ImageUtils.decodeBase64ToBitmap(it)?.asImageBitmap() }
+            }
+            val iconPreviewBmp = remember(iconBase64) {
+                iconBase64?.let { ImageUtils.decodeBase64ToBitmap(it)?.asImageBitmap() }
+            }
+            val presetBannerRes = when (selectedPresetBanner) {
+                "soundpulse" -> R.drawable.img_app_soundpulse
+                "netshield" -> R.drawable.img_app_netshield
+                else -> R.drawable.img_app_hyperlauncher
+            }
+            Surface(
+                shape = RoundedCornerShape(18.dp),
+                color = VexSurface,
+                border = BorderStroke(1.dp, VexOutline),
+                modifier = Modifier.fillMaxWidth(),
+            ) {
+                Column(
+                    verticalArrangement = Arrangement.spacedBy(12.dp),
+                    modifier = Modifier.padding(14.dp),
+                ) {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        modifier = Modifier.fillMaxWidth(),
+                    ) {
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(
+                                text = "Banner de la app (16:9)",
+                                style = MaterialTheme.typography.titleSmall,
+                                color = MaterialTheme.colorScheme.onSurface,
+                            )
+                            Text(
+                                text = if (bannerBmp != null) "Banner personalizado listo" else "Sube una portada para destacar tu APK en el inicio",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = VexTextSecondary,
+                            )
+                        }
+                        if (bannerBase64 != null) {
+                            IconButton(
+                                onClick = { bannerBase64 = null },
+                                modifier = Modifier.testTag("publish_banner_clear_button"),
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Rounded.Close,
+                                    contentDescription = "Quitar banner personalizado",
+                                    tint = NeonRose,
+                                )
+                            }
+                        }
+                    }
+
+                    // Live 16:9 Preview Card
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .aspectRatio(16f / 9f)
+                            .clip(RoundedCornerShape(14.dp))
+                            .border(
+                                width = 1.dp,
+                                color = if (bannerBmp != null) NeonCyan.copy(alpha = 0.65f) else VexOutline,
+                                shape = RoundedCornerShape(14.dp),
+                            )
+                            .clickable {
+                                bannerPicker.launch(
+                                    PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)
+                                )
+                            }
+                            .testTag("publish_banner_preview"),
+                    ) {
+                        if (bannerBmp != null) {
+                            Image(
+                                bitmap = bannerBmp,
+                                contentDescription = "Vista previa del banner personalizado",
+                                contentScale = ContentScale.Crop,
+                                modifier = Modifier.fillMaxSize(),
+                            )
+                        } else {
+                            Image(
+                                painter = painterResource(presetBannerRes),
+                                contentDescription = "Vista previa del banner de plantilla",
+                                contentScale = ContentScale.Crop,
+                                modifier = Modifier.fillMaxSize(),
+                            )
+                        }
+                        Box(
+                            modifier = Modifier
+                                .fillMaxSize()
+                                .background(
+                                    Brush.verticalGradient(
+                                        colors = listOf(Color.Transparent, Color.Black.copy(alpha = 0.78f)),
+                                    )
+                                ),
+                        )
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            modifier = Modifier
+                                .align(Alignment.BottomStart)
+                                .fillMaxWidth()
+                                .padding(12.dp),
+                        ) {
+                            Box(
+                                modifier = Modifier
+                                    .size(36.dp)
+                                    .clip(RoundedCornerShape(10.dp))
+                                    .background(VexSurfaceHigh)
+                                    .border(0.8.dp, NeonCyan.copy(alpha = 0.5f), RoundedCornerShape(10.dp)),
+                                contentAlignment = Alignment.Center,
+                            ) {
+                                if (iconPreviewBmp != null) {
+                                    Image(
+                                        bitmap = iconPreviewBmp,
+                                        contentDescription = null,
+                                        contentScale = ContentScale.Crop,
+                                        modifier = Modifier.fillMaxSize(),
+                                    )
+                                } else {
+                                    Icon(
+                                        imageVector = Icons.Rounded.Android,
+                                        contentDescription = null,
+                                        tint = NeonCyan,
+                                        modifier = Modifier.size(20.dp),
+                                    )
+                                }
+                            }
+                            Spacer(modifier = Modifier.width(10.dp))
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text(
+                                    text = title.trim().ifBlank { "Tu aplicación" },
+                                    style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold),
+                                    color = Color.White,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                )
+                                Text(
+                                    text = "$category · v${version.trim().ifBlank { "1.0.0" }}",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = Color.White.copy(alpha = 0.8f),
+                                    maxLines = 1,
+                                )
+                            }
+                        }
+                    }
+
+                    Row(
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        modifier = Modifier.fillMaxWidth(),
+                    ) {
+                        OutlinedButton(
+                            onClick = {
+                                bannerPicker.launch(
+                                    PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)
+                                )
+                            },
+                            shape = RoundedCornerShape(12.dp),
+                            border = BorderStroke(0.9.dp, NeonCyan.copy(alpha = 0.65f)),
+                            modifier = Modifier
+                                .height(48.dp)
+                                .testTag("publish_banner_upload_button"),
+                        ) {
+                            Icon(
+                                imageVector = Icons.Rounded.Image,
+                                contentDescription = null,
+                                tint = NeonCyan,
+                                modifier = Modifier.size(16.dp),
+                            )
+                            Spacer(modifier = Modifier.width(6.dp))
+                            Text(
+                                text = if (bannerBase64 != null) "Cambiar" else "Subir banner",
+                                color = NeonCyan,
+                                style = MaterialTheme.typography.labelLarge,
+                                maxLines = 1,
+                            )
+                        }
+                        listOf(
+                            "hyperlauncher" to "Cyber",
+                            "soundpulse" to "Audio",
+                            "netshield" to "Escudo",
+                        ).forEach { (key, label) ->
+                            val isSelected = bannerBase64 == null && selectedPresetBanner == key
+                            FilterChip(
+                                selected = isSelected,
+                                onClick = {
+                                    bannerBase64 = null
+                                    selectedPresetBanner = key
+                                },
+                                label = { Text(label, style = MaterialTheme.typography.labelSmall, maxLines = 1) },
+                                colors = FilterChipDefaults.filterChipColors(
+                                    containerColor = VexSurfaceHigh,
+                                    labelColor = VexTextSecondary,
+                                    selectedContainerColor = NeonViolet.copy(alpha = 0.25f),
+                                    selectedLabelColor = NeonCyan,
+                                ),
+                                border = FilterChipDefaults.filterChipBorder(
+                                    enabled = true,
+                                    selected = isSelected,
+                                    borderColor = VexOutline,
+                                    selectedBorderColor = NeonCyan,
+                                ),
+                                modifier = Modifier.testTag("publish_banner_preset_$key"),
+                            )
+                        }
                     }
                 }
             }
@@ -556,7 +782,7 @@ fun PublishScreen(
                 }
             }
 
-            // Dual Download Method Selector (Opción A: .APK local | Opción B: Enlace MediaFire / Drive / MEGA)
+            // Download Link (REQUIRED so every phone downloads & installs the REAL app) + Optional local APK pre-scanner
             val detectedSource = remember(apkUrl, apkFileName) {
                 detectDownloadSource(apkUrl, apkFileName)
             }
@@ -571,166 +797,126 @@ fun PublishScreen(
                     modifier = Modifier.padding(16.dp),
                 ) {
                     Text(
-                        text = "Método de descarga",
+                        text = "Enlace real de descarga *",
                         style = MaterialTheme.typography.titleSmall,
                         color = VexTextPrimary,
                     )
+                    Text(
+                        text = "Obligatorio para que otros dispositivos descarguen e instalen ESTA app real y no otro archivo.",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = VexTextSecondary,
+                    )
 
-                    // Segmented 2-Tab Selector
-                    Row(
-                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    OutlinedTextField(
+                        value = apkUrl,
+                        onValueChange = { apkUrl = it.take(500); validationError = null },
+                        label = { Text("GitHub Releases, Drive, Dropbox o URL .apk *") },
+                        placeholder = { Text("https://github.com/usuario/repo/releases/latest/download/app.apk", color = VexTextMuted) },
+                        leadingIcon = { Icon(Icons.Rounded.Link, contentDescription = null, tint = NeonCyan) },
+                        singleLine = true,
+                        shape = RoundedCornerShape(14.dp),
+                        colors = fieldColors,
                         modifier = Modifier
                             .fillMaxWidth()
-                            .clip(RoundedCornerShape(12.dp))
-                            .background(VexObsidian)
-                            .padding(4.dp),
-                    ) {
-                        listOf("Archivo .apk", "Enlace externo").forEachIndexed { idx, label ->
-                            val selected = downloadMethodTab == idx
-                            Surface(
-                                shape = RoundedCornerShape(9.dp),
-                                color = if (selected) VexSurfaceHigh else VexObsidian,
-                                border = if (selected) BorderStroke(0.7.dp, VexOutline) else null,
-                                modifier = Modifier
-                                    .weight(1f)
-                                    .height(48.dp)
-                                    .clip(RoundedCornerShape(9.dp))
-                                    .clickable { downloadMethodTab = idx }
-                                    .testTag("publish_download_tab_$idx"),
+                            .testTag("publish_apk_url_input"),
+                    )
+
+                    if (apkUrl.trim().isNotEmpty()) {
+                        Surface(
+                            shape = RoundedCornerShape(999.dp),
+                            color = NeonCyan.copy(alpha = 0.1f),
+                            border = BorderStroke(0.6.dp, NeonCyan.copy(alpha = 0.35f)),
+                            modifier = Modifier.testTag("publish_detected_platform_badge"),
+                        ) {
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp),
                             ) {
-                                Row(
-                                    verticalAlignment = Alignment.CenterVertically,
-                                    horizontalArrangement = Arrangement.Center,
-                                    modifier = Modifier.fillMaxWidth(),
-                                ) {
-                                    Icon(
-                                        imageVector = if (idx == 0) Icons.Rounded.Android else Icons.Rounded.Link,
-                                        contentDescription = null,
-                                        tint = if (selected) VexTextPrimary else VexTextMuted,
-                                        modifier = Modifier.size(16.dp),
-                                    )
-                                    Spacer(modifier = Modifier.width(6.dp))
-                                    Text(
-                                        text = label,
-                                        style = MaterialTheme.typography.labelMedium.copy(
-                                            fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal
-                                        ),
-                                        color = if (selected) VexTextPrimary else VexTextMuted,
-                                    )
-                                }
+                                Icon(
+                                    imageVector = Icons.Rounded.Link,
+                                    contentDescription = null,
+                                    tint = NeonCyan,
+                                    modifier = Modifier.size(13.dp),
+                                )
+                                Spacer(modifier = Modifier.width(6.dp))
+                                Text(
+                                    text = detectedSource.badgeLabel,
+                                    style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Medium),
+                                    color = NeonCyan,
+                                )
                             }
                         }
                     }
 
-                    if (downloadMethodTab == 0) {
-                        // Opción A: Subir archivo .apk con vista previa de peso en MB
-                        OutlinedButton(
-                            onClick = {
-                                apkPicker.launch(arrayOf("application/vnd.android.package-archive", "application/octet-stream", "*/*"))
-                            },
+                    Text(
+                        text = "Tip: con GitHub Releases, Dropbox o Drive la app se descarga e instala directo dentro de VexLink.",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = VexTextMuted,
+                    )
+
+                    // Optional local APK file pre-scanner
+                    OutlinedButton(
+                        onClick = {
+                            apkPicker.launch(arrayOf("application/vnd.android.package-archive", "application/octet-stream", "*/*"))
+                        },
+                        shape = RoundedCornerShape(12.dp),
+                        border = BorderStroke(0.8.dp, NeonEmerald.copy(alpha = 0.5f)),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(48.dp)
+                            .testTag("publish_apk_file_button"),
+                    ) {
+                        Icon(Icons.Rounded.AttachFile, contentDescription = null, tint = NeonEmerald, modifier = Modifier.size(18.dp))
+                        Spacer(modifier = Modifier.width(8.dp))
+                        Text(
+                            text = if (apkFileName.isBlank()) "Pre-escanear tu .apk local (opcional)" else "Cambiar .apk pre-escaneado",
+                            color = NeonEmerald,
+                            style = MaterialTheme.typography.labelLarge,
+                            maxLines = 1,
+                        )
+                    }
+
+                    if (apkFileName.isNotBlank()) {
+                        Surface(
                             shape = RoundedCornerShape(12.dp),
-                            border = BorderStroke(0.8.dp, NeonEmerald.copy(alpha = 0.5f)),
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .height(50.dp)
-                                .testTag("publish_apk_file_button"),
+                            color = VexSurfaceHigh,
+                            border = BorderStroke(0.6.dp, VexOutline),
+                            modifier = Modifier.fillMaxWidth(),
                         ) {
-                            Icon(Icons.Rounded.AttachFile, contentDescription = null, tint = NeonEmerald, modifier = Modifier.size(18.dp))
-                            Spacer(modifier = Modifier.width(8.dp))
-                            Text(
-                                text = if (apkFileName.isBlank()) "Seleccionar archivo .apk" else "Cambiar archivo .apk",
-                                color = NeonEmerald,
-                                style = MaterialTheme.typography.labelLarge,
-                                maxLines = 1,
-                            )
-                        }
-                        if (apkFileName.isNotBlank()) {
-                            Surface(
-                                shape = RoundedCornerShape(12.dp),
-                                color = VexSurfaceHigh,
-                                border = BorderStroke(0.6.dp, VexOutline),
-                                modifier = Modifier.fillMaxWidth(),
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
                             ) {
                                 Row(
                                     verticalAlignment = Alignment.CenterVertically,
-                                    horizontalArrangement = Arrangement.SpaceBetween,
-                                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
+                                    modifier = Modifier.weight(1f),
                                 ) {
-                                    Row(
-                                        verticalAlignment = Alignment.CenterVertically,
-                                        modifier = Modifier.weight(1f),
-                                    ) {
-                                        Icon(Icons.Rounded.Android, contentDescription = null, tint = NeonEmerald, modifier = Modifier.size(20.dp))
-                                        Spacer(modifier = Modifier.width(10.dp))
-                                        Column {
-                                            Text(
-                                                text = apkFileName,
-                                                style = MaterialTheme.typography.labelMedium,
-                                                color = VexTextPrimary,
-                                                maxLines = 1,
-                                            )
-                                            Text(
-                                                text = apkSizeLabel.ifBlank { "Tamaño desconocido" },
-                                                style = MaterialTheme.typography.labelSmall,
-                                                color = VexTextSecondary,
-                                            )
-                                        }
-                                    }
-                                    IconButton(
-                                        onClick = {
-                                            selectedApkUri = null
-                                            apkFileName = ""
-                                            apkSizeLabel = ""
-                                        }
-                                    ) {
-                                        Icon(Icons.Rounded.Close, contentDescription = "Quitar archivo", tint = VexTextMuted, modifier = Modifier.size(16.dp))
+                                    Icon(Icons.Rounded.Android, contentDescription = null, tint = NeonEmerald, modifier = Modifier.size(20.dp))
+                                    Spacer(modifier = Modifier.width(10.dp))
+                                    Column {
+                                        Text(
+                                            text = apkFileName,
+                                            style = MaterialTheme.typography.labelMedium,
+                                            color = VexTextPrimary,
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis,
+                                        )
+                                        Text(
+                                            text = "${apkSizeLabel.ifBlank { "Tamaño desconocido" }} · Se escaneará con VexShield",
+                                            style = MaterialTheme.typography.labelSmall,
+                                            color = VexTextSecondary,
+                                        )
                                     }
                                 }
-                            }
-                            Text(
-                                text = "Consejo: añade también un enlace HTTPS directo (.apk, GitHub Releases o Dropbox) para que otros celulares lo descarguen directo a Descargas.",
-                                style = MaterialTheme.typography.labelSmall,
-                                color = VexTextMuted,
-                            )
-                        }
-                    } else {
-                        // Opción B: Enlace externo (MediaFire / Drive / MEGA / GitHub) con detección automática
-                        OutlinedTextField(
-                            value = apkUrl,
-                            onValueChange = { apkUrl = it.take(500) },
-                            label = { Text("Enlace de MediaFire, Drive, MEGA o GitHub") },
-                            placeholder = { Text("https://www.mediafire.com/file/...", color = VexTextMuted) },
-                            leadingIcon = { Icon(Icons.Rounded.Link, contentDescription = null, tint = NeonCyan) },
-                            singleLine = true,
-                            shape = RoundedCornerShape(14.dp),
-                            colors = fieldColors,
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .testTag("publish_apk_url_input"),
-                        )
-                        if (apkUrl.trim().isNotEmpty()) {
-                            Surface(
-                                shape = RoundedCornerShape(999.dp),
-                                color = NeonCyan.copy(alpha = 0.1f),
-                                border = BorderStroke(0.6.dp, NeonCyan.copy(alpha = 0.35f)),
-                                modifier = Modifier.testTag("publish_detected_platform_badge"),
-                            ) {
-                                Row(
-                                    verticalAlignment = Alignment.CenterVertically,
-                                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp),
+                                IconButton(
+                                    onClick = {
+                                        selectedApkUri = null
+                                        apkFileName = ""
+                                        apkSizeLabel = ""
+                                    },
                                 ) {
-                                    Icon(
-                                        imageVector = Icons.Rounded.Link,
-                                        contentDescription = null,
-                                        tint = NeonCyan,
-                                        modifier = Modifier.size(13.dp),
-                                    )
-                                    Spacer(modifier = Modifier.width(6.dp))
-                                    Text(
-                                        text = detectedSource.badgeLabel,
-                                        style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Medium),
-                                        color = NeonCyan,
-                                    )
+                                    Icon(Icons.Rounded.Close, contentDescription = "Quitar archivo", tint = VexTextMuted, modifier = Modifier.size(16.dp))
                                 }
                             }
                         }
@@ -763,38 +949,33 @@ fun PublishScreen(
                     when {
                         cleanTitle.length < 2 -> validationError = "Escribe un título de al menos 2 caracteres."
                         cleanDesc.length < 5 -> validationError = "Escribe una descripción de al menos 5 caracteres."
-                        downloadMethodTab == 1 && !(cleanUrl.startsWith("https://") || cleanUrl.startsWith("http://")) ->
-                            validationError = "Pega un enlace válido que empiece con https:// (MediaFire, Drive, MEGA o GitHub)."
+                        !(cleanUrl.startsWith("https://") || cleanUrl.startsWith("http://")) ->
+                            validationError = "Pega un enlace de descarga real (https://...) de GitHub Releases, Drive, Dropbox o MediaFire para que los usuarios puedan instalar tu app."
                         else -> {
                             validationError = null
                             val cleanVersion = version.trim().ifBlank { "1.0.0" }
                             val resolvedFileName = apkFileName.ifBlank {
                                 "${cleanTitle.lowercase().replace(" ", "-")}-$cleanVersion.apk"
                             }
-                            val resolvedUrl = if (downloadMethodTab == 1) cleanUrl else ""
-                            val presetKey = when {
-                                screenshots.isNotEmpty() || iconBase64 != null -> ""
-                                category == "Audio & Video" -> "soundpulse"
-                                category == "Seguridad" -> "netshield"
-                                else -> "hyperlauncher"
-                            }
+                            val resolvedPresetKey = if (bannerBase64 == null) selectedPresetBanner else ""
                             val publishCallback: () -> Unit = {
                                 onPublish(
                                     cleanTitle,
                                     cleanVersion,
                                     category,
                                     cleanDesc,
-                                    resolvedUrl,
+                                    cleanUrl,
                                     resolvedFileName,
                                     apkSizeLabel.ifBlank { "12.0 MB" },
                                     iconBase64,
+                                    bannerBase64,
                                     screenshots.toList(),
-                                    presetKey,
+                                    resolvedPresetKey,
                                 )
                             }
                             startSecurityVerification(
-                                localUri = if (downloadMethodTab == 0) selectedApkUri else null,
-                                urlToScan = resolvedUrl,
+                                localUri = selectedApkUri,
+                                urlToScan = cleanUrl,
                                 displayName = resolvedFileName,
                                 publishAction = publishCallback,
                             )

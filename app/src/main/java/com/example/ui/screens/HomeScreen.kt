@@ -5,6 +5,7 @@ import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.spring
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -50,6 +51,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.scale
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalInspectionMode
 import androidx.compose.ui.platform.testTag
@@ -64,6 +66,7 @@ import coil.compose.AsyncImage
 import com.example.R
 import com.example.data.APP_CATEGORIES
 import com.example.data.AppReview
+import com.example.data.ImageUtils
 import com.example.data.OfficialCatalog
 import com.example.data.StreakLevel
 import com.example.data.UiState
@@ -390,6 +393,9 @@ fun HomeScreen(
                         modifier = Modifier.fillMaxWidth(),
                     ) {
                         items(trendingApps, key = { "trend_${it.id}" }) { app ->
+                            val customBannerBmp = remember(app.bannerBase64) {
+                                if (app.bannerBase64.isNotBlank()) ImageUtils.decodeBase64ToBitmap(app.bannerBase64)?.asImageBitmap() else null
+                            }
                             val bannerRes = remember(app.presetBannerKey) {
                                 resolvePresetBanner(app.presetBannerKey) ?: R.drawable.img_auth_hero
                             }
@@ -405,14 +411,23 @@ fun HomeScreen(
                                     .testTag("trending_card_${app.id}"),
                             ) {
                                 Box(modifier = Modifier.fillMaxSize()) {
-                                    AsyncImage(
-                                        model = bannerRes,
-                                        contentDescription = app.title,
-                                        placeholder = previewPainter,
-                                        error = previewPainter,
-                                        contentScale = ContentScale.Crop,
-                                        modifier = Modifier.fillMaxSize(),
-                                    )
+                                    if (customBannerBmp != null) {
+                                        Image(
+                                            bitmap = customBannerBmp,
+                                            contentDescription = app.title,
+                                            contentScale = ContentScale.Crop,
+                                            modifier = Modifier.fillMaxSize(),
+                                        )
+                                    } else {
+                                        AsyncImage(
+                                            model = bannerRes,
+                                            contentDescription = app.title,
+                                            placeholder = previewPainter,
+                                            error = previewPainter,
+                                            contentScale = ContentScale.Crop,
+                                            modifier = Modifier.fillMaxSize(),
+                                        )
+                                    }
                                     Box(
                                         modifier = Modifier
                                             .fillMaxSize()

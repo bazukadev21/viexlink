@@ -107,7 +107,8 @@ private sealed interface InstallerPhase {
     data class SafetyWarning(val file: File, val report: ApkSecurityReport) : InstallerPhase
     data class NeedInstallPermission(val file: File, val report: ApkSecurityReport) : InstallerPhase
     data class LaunchingInstaller(val file: File) : InstallerPhase
-    data class CompletedPrompt(val fileName: String) : InstallerPhase
+    data class CompletedPrompt(val fileName: String, val archiveInfo: ApkDirectInstaller.ApkArchiveInfo? = null) : InstallerPhase
+    data class MissingDownloadUrl(val appTitle: String) : InstallerPhase
     data class ExternalPageNeeded(val url: String, val platformName: String) : InstallerPhase
     data class Error(val message: String, val fallbackUrl: String = "") : InstallerPhase
 }
@@ -121,6 +122,7 @@ private sealed interface InstallerPhase {
 @Composable
 fun ApkDirectInstallOverlay(
     app: VexApp,
+    standaloneLocalMode: Boolean = false,
     onDismiss: () -> Unit,
     onInstalledTriggered: (VexApp) -> Unit = {},
 ) {
@@ -145,11 +147,12 @@ fun ApkDirectInstallOverlay(
             phase = InstallerPhase.NeedInstallPermission(file, report)
             return
         }
+        val archiveInfo = ApkDirectInstaller.readApkArchiveInfo(context, file)
         phase = InstallerPhase.LaunchingInstaller(file)
         val launched = ApkDirectInstaller.launchSystemInstaller(context, file)
         if (launched) {
             onInstalledTriggered(app)
-            phase = InstallerPhase.CompletedPrompt(file.name)
+            phase = InstallerPhase.CompletedPrompt(file.name, archiveInfo)
         } else {
             phase = InstallerPhase.Error(
                 "Android no pudo abrir el instalador para este paquete. Verifica que sea un APK compatible.",
@@ -213,10 +216,14 @@ fun ApkDirectInstallOverlay(
     }
 
     // Kick off direct download automatically when overlay opens
-    LaunchedEffect(app.id, app.apkUrl) {
-        if (app.apkUrl.isBlank()) {
-            // Local/metadata entry: show crisp choice to pick a local .apk to install right inside VexLink
+    LaunchedEffect(app.id, app.apkUrl, standaloneLocalMode) {
+        if (standaloneLocalMode) {
             phase = InstallerPhase.ExternalPageNeeded(url = "", platformName = "Archivo local")
+            return@LaunchedEffect
+        }
+        if (app.apkUrl.isBlank()) {
+            // Never trick users into picking an unrelated file from their phone for a store app
+            phase = InstallerPhase.MissingDownloadUrl(app.title)
             return@LaunchedEffect
         }
         phase = InstallerPhase.Downloading
@@ -609,7 +616,11 @@ fun ApkDirectInstallOverlay(
                         )
                         Spacer(modifier = Modifier.height(6.dp))
                         Text(
-                            text = "Confirma \"Instalar\" en la ventana de Android para completar ${current.fileName} en tu celular.",
+                            text = if (current.archiveInfo != null) {
+                                "Confirma \"Instalar\" en Android para instalar ${current.archiveInfo.appLabel} v${current.archiveInfo.versionName} (${current.archiveInfo.packageName})."
+                            } else {
+                                "Confirma \"Instalar\" en la ventana de Android para completar ${current.fileName} en tu celular."
+                            },
                             style = MaterialTheme.typography.bodySmall,
                             color = VexTextSecondary,
                             textAlign = TextAlign.Center,
@@ -627,22 +638,18 @@ fun ApkDirectInstallOverlay(
                         }
                     }
 
-                    is InstallerPhase.ExternalPageNeeded -> {
-                        Icon(Icons.Rounded.FolderOpen, contentDescription = null, tint = NeonCyan, modifier = Modifier.size(48.dp))
+                    is InstallerPhase.MissingDownloadUrl -> {
+                        Icon(Icons.Rounded.WarningAmber, contentDescription = null, tint = NeonAmber, modifier = Modifier.size(48.dp))
                         Spacer(modifier = Modifier.height(10.dp))
                         Text(
-                            text = if (current.url.isBlank()) "Instala tu APK desde el celular" else "${current.platformName} usa descarga web",
+                            text = "Sin enlace de descarga",
                             style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
-                            color = VexTextPrimary,
+                            color = NeonAmber,
                             textAlign = TextAlign.Center,
                         )
                         Spacer(modifier = Modifier.height(6.dp))
                         Text(
-                            text = if (current.url.isBlank()) {
-                                "Elige el archivo .apk guardado en tu teléfono y VexLink lo verificará e instalará directo."
-                            } else {
-                                "Este servidor pide descargar primero el archivo desde su página. Luego pulsa \"Elegir APK descargado\" para escanearlo e instalarlo directo aquí."
-                            },
+                            text = "El creador de «${current.appTitle}» aún no agregó un enlace directo (GitHub Releases, Dropbox o Google Drive) para descargar el APK real a otros celulares.",
                             style = MaterialTheme.typography.bodySmall,
                             color = VexTextSecondary,
                             textAlign = TextAlign.Center,
@@ -650,23 +657,41 @@ fun ApkDirectInstallOverlay(
                         )
                         Spacer(modifier = Modifier.height(16.dp))
                         Button(
-                            onClick = {
-                                localApkPicker.launch(arrayOf("application/vnd.android.package-archive", "application/octet-stream", "*/*"))
-                            },
+                            onClick = onDismiss,
                             shape = RoundedCornerShape(14.dp),
                             colors = ButtonDefaults.buttonColors(containerColor = NeonCyan, contentColor = VexObsidian),
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .height(50.dp)
-                                .testTag("installer_pick_local_apk_button"),
+                                .height(48.dp),
                         ) {
-                            Icon(Icons.Rounded.InstallMobile, contentDescription = null, modifier = Modifier.size(18.dp))
-                            Spacer(modifier = Modifier.width(8.dp))
-                            Text("Elegir APK e instalar aquí", fontWeight = FontWeight.Bold)
+                            Text("Entendido", fontWeight = FontWeight.Bold)
                         }
+                    }
+
+                    is InstallerPhase.ExternalPageNeeded -> {
+                        Icon(Icons.Rounded.FolderOpen, contentDescription = null, tint = NeonCyan, modifier = Modifier.size(48.dp))
+                        Spacer(modifier = Modifier.height(10.dp))
+                        Text(
+                            text = if (current.url.isBlank()) "Instala un APK desde tu celular" else "${current.platformName} usa descarga web",
+                            style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
+                            color = VexTextPrimary,
+                            textAlign = TextAlign.Center,
+                        )
+                        Spacer(modifier = Modifier.height(6.dp))
+                        Text(
+                            text = if (current.url.isBlank()) {
+                                "Elige el archivo .apk guardado en tu teléfono y VexLink lo verificará con VexShield e instalará directo."
+                            } else {
+                                "1) Descarga ${app.title} desde ${current.platformName}. 2) Cuando termine, pulsa \"Instalar APK ya descargado\" y elige ese archivo para verificarlo e instalarlo aquí mismo."
+                            },
+                            style = MaterialTheme.typography.bodySmall,
+                            color = VexTextSecondary,
+                            textAlign = TextAlign.Center,
+                            lineHeight = 18.sp,
+                        )
+                        Spacer(modifier = Modifier.height(16.dp))
                         if (current.url.isNotBlank()) {
-                            Spacer(modifier = Modifier.height(8.dp))
-                            OutlinedButton(
+                            Button(
                                 onClick = {
                                     try {
                                         uriHandler.openUri(current.url)
@@ -674,14 +699,46 @@ fun ApkDirectInstallOverlay(
                                     }
                                 },
                                 shape = RoundedCornerShape(14.dp),
-                                border = BorderStroke(1.dp, NeonCyan.copy(alpha = 0.55f)),
+                                colors = ButtonDefaults.buttonColors(containerColor = NeonCyan, contentColor = VexObsidian),
                                 modifier = Modifier
                                     .fillMaxWidth()
-                                    .height(48.dp),
+                                    .height(50.dp),
                             ) {
-                                Icon(Icons.AutoMirrored.Rounded.OpenInNew, contentDescription = null, tint = NeonCyan, modifier = Modifier.size(17.dp))
+                                Icon(Icons.AutoMirrored.Rounded.OpenInNew, contentDescription = null, modifier = Modifier.size(17.dp))
                                 Spacer(modifier = Modifier.width(8.dp))
-                                Text("Descargar desde ${current.platformName}", color = NeonCyan)
+                                Text("1. Descargar desde ${current.platformName}", fontWeight = FontWeight.Bold)
+                            }
+                            Spacer(modifier = Modifier.height(8.dp))
+                            OutlinedButton(
+                                onClick = {
+                                    localApkPicker.launch(arrayOf("application/vnd.android.package-archive", "application/octet-stream", "*/*"))
+                                },
+                                shape = RoundedCornerShape(14.dp),
+                                border = BorderStroke(1.dp, NeonEmerald.copy(alpha = 0.6f)),
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .height(48.dp)
+                                    .testTag("installer_pick_local_apk_button"),
+                            ) {
+                                Icon(Icons.Rounded.InstallMobile, contentDescription = null, tint = NeonEmerald, modifier = Modifier.size(18.dp))
+                                Spacer(modifier = Modifier.width(8.dp))
+                                Text("2. Instalar APK ya descargado", color = NeonEmerald, fontWeight = FontWeight.SemiBold)
+                            }
+                        } else {
+                            Button(
+                                onClick = {
+                                    localApkPicker.launch(arrayOf("application/vnd.android.package-archive", "application/octet-stream", "*/*"))
+                                },
+                                shape = RoundedCornerShape(14.dp),
+                                colors = ButtonDefaults.buttonColors(containerColor = NeonCyan, contentColor = VexObsidian),
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .height(50.dp)
+                                    .testTag("installer_pick_local_apk_button"),
+                            ) {
+                                Icon(Icons.Rounded.InstallMobile, contentDescription = null, modifier = Modifier.size(18.dp))
+                                Spacer(modifier = Modifier.width(8.dp))
+                                Text("Elegir archivo .apk", fontWeight = FontWeight.Bold)
                             }
                         }
                     }

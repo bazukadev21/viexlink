@@ -480,6 +480,7 @@ class VexRepository(
         apkFileName: String,
         apkSizeLabel: String,
         iconBase64: String?,
+        bannerBase64: String? = null,
         screenshotsBase64: List<String>,
         presetBannerKey: String,
     ): Result<String> {
@@ -512,6 +513,7 @@ class VexRepository(
                 "apkFileName" to apkFileName.trim().take(120).ifBlank { null },
                 "apkSizeLabel" to apkSizeLabel.trim().take(30).ifBlank { null },
                 "iconBase64" to iconBase64?.take(120000)?.ifBlank { null },
+                "bannerBase64" to bannerBase64?.take(180000)?.ifBlank { null },
                 "screenshotsBase64" to screenshotsBase64.take(3).filter { it.isNotBlank() && it.length <= 180000 },
                 "presetBannerKey" to presetBannerKey.take(40).ifBlank { null },
                 "downloadCount" to 0L,

@@ -793,7 +793,7 @@ private fun VexLinkMainShell(cloudUser: FirebaseUser?) {
             isGeneratingAi = isGeneratingAi,
             onGenerateAiDescription = viewModel::generateAiDescription,
             onClose = { showPublisher = false },
-            onPublish = { title, version, category, description, apkUrl, apkFileName, apkSizeLabel, iconBase64, screenshotsBase64, presetBannerKey ->
+            onPublish = { title, version, category, description, apkUrl, apkFileName, apkSizeLabel, iconBase64, bannerBase64, screenshotsBase64, presetBannerKey ->
                 viewModel.publishApp(
                     title = title,
                     version = version,
@@ -803,6 +803,7 @@ private fun VexLinkMainShell(cloudUser: FirebaseUser?) {
                     apkFileName = apkFileName,
                     apkSizeLabel = apkSizeLabel,
                     iconBase64 = iconBase64,
+                    bannerBase64 = bannerBase64,
                     screenshotsBase64 = screenshotsBase64,
                     presetBannerKey = presetBannerKey,
                     onPublished = {
