@@ -118,6 +118,26 @@ jobs:
           fi
           cp app/build/outputs/apk/debug/app-debug.apk VexLink-latest.apk
           ls -lh VexLink-latest.apk
+          if [ -s debug.keystore ] && [ -s app/google-services.json ]; then
+            KS_SHA1="$(keytool -list -v -keystore debug.keystore -storepass android -alias androiddebugkey 2>/dev/null | awk -F': ' '/SHA1:/ {gsub(":","",$2); print tolower($2)}' | tr -d '[:space:]')"
+            echo "Build keystore SHA-1: $KS_SHA1"
+            python3 -c "
+          import json, sys
+          ks = '$KS_SHA1'
+          d = json.load(open('app/google-services.json'))
+          hashes = []
+          for c in d.get('client', []):
+              if c.get('client_info', {}).get('android_client_info', {}).get('package_name') == 'com.aistudio.vexlink.kxpvqr':
+                  for o in c.get('oauth_client', []):
+                      h = o.get('android_info', {}).get('certificate_hash', '').lower().replace(':','')
+                      if h: hashes.append(h)
+          print('google-services.json SHA-1 hashes:', hashes)
+          if ks and ks not in hashes:
+              print('::warning::Keystore SHA-1 does NOT match google-services.json! Google Sign-In may reject tokens until this SHA-1 is added in Firebase Console.')
+          else:
+              print('SHA-1 verified matching google-services.json!')
+          "
+          fi
 
       - name: Upload VexLink APK artifact
         uses: actions/upload-artifact@v7

@@ -939,6 +939,40 @@ class VexRepository(
         }
     }
 
+    suspend fun adminPublishReleaseUpdate(
+        versionCode: Int,
+        versionName: String,
+        notes: String,
+        downloadUrl: String,
+    ): Result<Unit> {
+        if (!isCurrentUserFounderAdmin()) {
+            return Result.failure(SecurityException("Solo el Fundador verificado puede lanzar actualizaciones."))
+        }
+        val cleanUrl = downloadUrl.trim()
+        val cleanName = versionName.trim().take(24)
+        if (versionCode < 1 || cleanName.isEmpty() || !(cleanUrl.startsWith("https://") || cleanUrl.startsWith("http://"))) {
+            return Result.failure(IllegalArgumentException("Completa versión y enlace https:// válido del APK."))
+        }
+        val path = "app_meta/release"
+        return try {
+            db.collection("app_meta").document("release").set(
+                mapOf(
+                    "versionCode" to versionCode.toLong(),
+                    "versionName" to cleanName,
+                    "notes" to notes.trim().take(400),
+                    "downloadUrl" to cleanUrl.take(500),
+                    "updatedAt" to FieldValue.serverTimestamp(),
+                )
+            ).await()
+            Result.success(Unit)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            handleFirestoreError(e, OperationType.WRITE, path)
+            Result.failure(e)
+        }
+    }
+
     suspend fun adminToggleAppFeatured(appId: String, featured: Boolean): Result<Unit> {
         if (!isCurrentUserFounderAdmin()) {
             return Result.failure(SecurityException("Solo el Fundador verificado puede destacar APKs."))

@@ -90,7 +90,9 @@ import com.google.android.libraries.identity.googleid.GetSignInWithGoogleOption
 import com.google.android.libraries.identity.googleid.GoogleIdTokenCredential
 import com.google.android.libraries.identity.googleid.GoogleIdTokenCredential.Companion.TYPE_GOOGLE_ID_TOKEN_CREDENTIAL
 import com.google.firebase.Firebase
+import com.google.firebase.auth.FirebaseAuthUserCollisionException
 import com.google.firebase.auth.GoogleAuthProvider
+import com.google.firebase.auth.OAuthProvider
 import com.google.firebase.auth.auth
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
@@ -237,6 +239,81 @@ private fun friendlyAuthError(context: Context, e: Throwable): String {
     }
 }
 
+/**
+ * Browser-based Firebase Google Sign-In fallback via OAuthProvider.
+ * Works reliably on Xiaomi/HyperOS, Huawei, and sideloaded APKs even when
+ * Android Credential Manager silently cancels or returns Play Services errors.
+ */
+fun onGoogleWebSignInClicked(
+    context: Context,
+    onAuthSuccess: () -> Unit,
+    onAuthError: (String) -> Unit,
+    scope: CoroutineScope,
+    onAuthCancelled: () -> Unit = {},
+) {
+    val activity = context.findActivity() ?: run {
+        onAuthError("No se pudo abrir el navegador de Google. Cierra el diálogo e inténtalo otra vez.")
+        return
+    }
+    val auth = com.example.getFirebaseAuthOrNull(context) ?: run {
+        onAuthError("Este APK no tiene configuración de Firebase (falta app/google-services.json al compilar).")
+        return
+    }
+    scope.launch {
+        try {
+            val pending = auth.pendingAuthResult
+            val result = if (pending != null) {
+                pending.await()
+            } else {
+                val provider = OAuthProvider.newBuilder("google.com")
+                    .addCustomParameter("prompt", "select_account")
+                    .build()
+                auth.startActivityForSignInWithProvider(activity, provider).await()
+            }
+            if (result.user != null || auth.currentUser != null) {
+                onAuthSuccess()
+            } else {
+                onAuthError("No se pudo confirmar tu sesión con Google.")
+            }
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: FirebaseAuthUserCollisionException) {
+            onAuthError("Ese correo ya está vinculado con otro método de inicio de sesión.")
+        } catch (e: FirebaseAuthException) {
+            val code = e.errorCode.uppercase()
+            if (code == "ERROR_WEB_CONTEXT_CANCELED" || code == "ERROR_USER_CANCELLED") {
+                onAuthCancelled()
+            } else {
+                onAuthError(friendlyAuthError(context, e))
+            }
+        } catch (e: Exception) {
+            val msg = e.message.orEmpty().lowercase()
+            if (msg.contains("canceled by the user") || msg.contains("cancelled by the user")) {
+                onAuthCancelled()
+            } else {
+                onAuthError(friendlyAuthError(context, e))
+            }
+        }
+    }
+}
+
+private fun isGenuineUserCancellation(e: GetCredentialCancellationException): Boolean {
+    val msg = e.message.orEmpty().trim().lowercase()
+    if (msg.isEmpty()) return true
+    val failureKeywords = listOf(
+        "28444", "developer", "reauth", "failed", "error", "token",
+        "not authorized", "unauthorized", "config", "caller", "signature",
+        "sha", "mismatch", "10:", "10]", "code 10", "blocked", "denied",
+    )
+    if (failureKeywords.any { msg.contains(it) }) return false
+    return msg.contains("user cancel") ||
+        msg.contains("canceled by the user") ||
+        msg.contains("cancelled by the user") ||
+        msg.contains("activity is cancelled") ||
+        msg.contains("activity is canceled") ||
+        msg.contains("dismiss")
+}
+
 fun onGoogleSignInClicked(
     context: Context,
     credentialManager: CredentialManager,
@@ -289,8 +366,16 @@ fun onGoogleSignInClicked(
                 .onSuccess { onAuthSuccess() }
                 .onFailure { onAuthError(friendlyAuthError(context, it)) }
         } catch (e: GetCredentialCancellationException) {
-            Log.w("Auth", "Google Sign-In cancelled or dismissed: ${e.message}", e)
-            onAuthCancelled()
+            Log.w("Auth", "Google Sign-In cancelled/interrupted: ${e.message}", e)
+            if (isGenuineUserCancellation(e)) {
+                onAuthCancelled()
+            } else {
+                val sha1 = getAppSigningSha1(context)
+                onAuthError(
+                    "Google Play Services cerró la ventana con error (${e.message ?: "cancelación inesperada"}).\n" +
+                        "Toca 'Entrar con Google (Navegador)' abajo para entrar al instante.\nSHA-1: $sha1"
+                )
+            }
         } catch (e: CancellationException) {
             throw e
         } catch (e: GetCredentialException) {

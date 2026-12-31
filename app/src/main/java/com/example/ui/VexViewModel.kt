@@ -929,6 +929,25 @@ class VexViewModel(
         }
     }
 
+    fun adminPublishReleaseUpdate(
+        versionCode: Int,
+        versionName: String,
+        notes: String,
+        downloadUrl: String,
+    ) {
+        val repo = repository ?: return
+        if (!repo.isCurrentUserFounderAdmin()) return
+        viewModelScope.launch {
+            repo.adminPublishReleaseUpdate(versionCode, versionName, notes, downloadUrl)
+                .onSuccess {
+                    _toastMessage.tryEmit("¡Actualización v$versionName (build $versionCode) enviada a todos!")
+                }
+                .onFailure {
+                    _toastMessage.tryEmit(it.localizedMessage ?: "No se pudo lanzar la actualización")
+                }
+        }
+    }
+
     fun adminToggleAppFeatured(app: VexApp) {
         val repo = repository ?: return
         if (!repo.isCurrentUserFounderAdmin()) return

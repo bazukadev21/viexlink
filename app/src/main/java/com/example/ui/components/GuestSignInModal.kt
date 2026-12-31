@@ -68,8 +68,11 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
+import androidx.compose.foundation.text.selection.SelectionContainer
+import androidx.compose.material.icons.rounded.Language
 import androidx.credentials.CredentialManager
 import com.example.ui.auth.onGoogleSignInClicked
+import com.example.ui.auth.onGoogleWebSignInClicked
 import androidx.compose.ui.text.style.TextOverflow
 import com.example.ui.theme.NeonCyan
 import com.example.ui.theme.NeonRose
@@ -345,13 +348,15 @@ fun GuestSignInModal(
                                     .fillMaxWidth()
                                     .padding(bottom = 12.dp),
                             ) {
-                                Text(
-                                    text = errorMessage.orEmpty(),
-                                    color = NeonRose,
-                                    style = MaterialTheme.typography.bodySmall,
-                                    textAlign = TextAlign.Center,
-                                    modifier = Modifier.padding(10.dp),
-                                )
+                                SelectionContainer {
+                                    Text(
+                                        text = errorMessage.orEmpty(),
+                                        color = NeonRose,
+                                        style = MaterialTheme.typography.bodySmall,
+                                        textAlign = TextAlign.Center,
+                                        modifier = Modifier.padding(10.dp),
+                                    )
+                                }
                             }
                         }
 
@@ -425,6 +430,49 @@ fun GuestSignInModal(
                                         onClick = {
                                             errorMessage = null
                                             isLoading = true
+                                            onGoogleWebSignInClicked(
+                                                context = context,
+                                                onAuthSuccess = {
+                                                    isLoading = false
+                                                    onGoogleAuthSuccess()
+                                                },
+                                                onAuthError = { msg ->
+                                                    isLoading = false
+                                                    errorMessage = msg
+                                                },
+                                                scope = scope,
+                                                onAuthCancelled = { isLoading = false },
+                                            )
+                                        },
+                                        enabled = !isLoading,
+                                        shape = RoundedCornerShape(16.dp),
+                                        border = BorderStroke(0.9.dp, NeonCyan.copy(alpha = 0.65f)),
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .height(48.dp)
+                                            .testTag("modal_google_web_signin_button"),
+                                    ) {
+                                        Icon(
+                                            imageVector = Icons.Rounded.Language,
+                                            contentDescription = null,
+                                            tint = NeonCyan,
+                                            modifier = Modifier.size(18.dp),
+                                        )
+                                        Spacer(modifier = Modifier.width(8.dp))
+                                        Text(
+                                            text = "Entrar con Google (Navegador)",
+                                            style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.SemiBold),
+                                            color = NeonCyan,
+                                            maxLines = 1,
+                                            softWrap = false,
+                                            overflow = TextOverflow.Ellipsis,
+                                        )
+                                    }
+
+                                    TextButton(
+                                        onClick = {
+                                            errorMessage = null
+                                            isLoading = true
                                             onGoogleSignInClicked(
                                                 context = context,
                                                 credentialManager = credentialManager,
@@ -442,19 +490,13 @@ fun GuestSignInModal(
                                             )
                                         },
                                         enabled = !isLoading,
-                                        shape = RoundedCornerShape(16.dp),
-                                        border = BorderStroke(0.9.dp, NeonCyan.copy(alpha = 0.55f)),
-                                        modifier = Modifier
-                                            .fillMaxWidth()
-                                            .height(48.dp)
-                                            .testTag("modal_create_or_switch_google_button"),
+                                        modifier = Modifier.testTag("modal_create_or_switch_google_button"),
                                     ) {
                                         Text(
-                                            text = "Crear o usar otra cuenta de Google",
-                                            style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.SemiBold),
-                                            color = NeonCyan,
+                                            text = "Cambiar o agregar otra cuenta de Google",
+                                            style = MaterialTheme.typography.labelMedium,
+                                            color = VexTextSecondary,
                                             maxLines = 1,
-                                            softWrap = false,
                                             overflow = TextOverflow.Ellipsis,
                                         )
                                     }

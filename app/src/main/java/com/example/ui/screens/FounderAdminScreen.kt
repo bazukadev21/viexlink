@@ -41,6 +41,7 @@ import androidx.compose.material.icons.rounded.Palette
 import androidx.compose.material.icons.rounded.RestartAlt
 import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material.icons.rounded.Star
+import androidx.compose.material.icons.rounded.SystemUpdate
 import androidx.compose.material.icons.rounded.WorkspacePremium
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
@@ -73,6 +74,8 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import com.example.BuildConfig
+import com.example.data.AppReleaseInfo
 import com.example.data.FOUNDER_UNLIMITED_XP
 import com.example.data.StoreAnnouncement
 import com.example.data.StreakLevel
@@ -125,6 +128,7 @@ fun FounderAdminScreen(
     cloudCreators: List<UserProfile>,
     communityApps: List<VexApp>,
     announcement: StoreAnnouncement?,
+    latestRelease: AppReleaseInfo? = null,
     animateEffects: Boolean,
     onBack: () -> Unit,
     onToggleOwnFounderBadge: (Boolean) -> Unit,
@@ -137,6 +141,7 @@ fun FounderAdminScreen(
     onSetCreatorSuspended: (UserProfile, Boolean) -> Unit,
     onOpenCreatorProfile: (UserProfile) -> Unit,
     onSaveAnnouncement: (title: String, message: String, active: Boolean) -> Unit,
+    onPublishReleaseUpdate: (versionCode: Int, versionName: String, notes: String, downloadUrl: String) -> Unit = { _, _, _, _ -> },
     onToggleAppFeatured: (VexApp) -> Unit,
     onDeleteAnyApp: (VexApp) -> Unit,
 ) {
@@ -150,6 +155,26 @@ fun FounderAdminScreen(
     var announcementTitle by remember(announcement?.title) { mutableStateOf(announcement?.title.orEmpty()) }
     var announcementMessage by remember(announcement?.message) { mutableStateOf(announcement?.message.orEmpty()) }
     var announcementActive by remember(announcement?.active) { mutableStateOf(announcement?.active == true) }
+    var releaseVersionCodeInput by remember(latestRelease?.versionCode) {
+        mutableStateOf(
+            maxOf(latestRelease?.versionCode ?: BuildConfig.VERSION_CODE, BuildConfig.VERSION_CODE).toString()
+        )
+    }
+    var releaseVersionNameInput by remember(latestRelease?.versionName) {
+        mutableStateOf(
+            latestRelease?.versionName?.takeIf { it.isNotBlank() } ?: BuildConfig.VERSION_NAME
+        )
+    }
+    var releaseUrlInput by remember(latestRelease?.downloadUrl) {
+        mutableStateOf(latestRelease?.downloadUrl.orEmpty())
+    }
+    var releaseNotesInput by remember(latestRelease?.notes) {
+        mutableStateOf(
+            latestRelease?.notes?.takeIf { it.isNotBlank() }
+                ?: "Banner 16:9 al subir APKs e instalador directo corregido."
+        )
+    }
+    var releaseError by remember { mutableStateOf<String?>(null) }
     var pendingSuspendTarget by remember { mutableStateOf<UserProfile?>(null) }
     var pendingDeleteApp by remember { mutableStateOf<VexApp?>(null) }
 
@@ -857,6 +882,176 @@ fun FounderAdminScreen(
                 }
 
                 FounderTab.STORE -> {
+                    // One-Tap Live OTA Update Launcher (no Firebase Console needed!)
+                    item {
+                        val fieldColors = OutlinedTextFieldDefaults.colors(
+                            focusedContainerColor = VexObsidian,
+                            unfocusedContainerColor = VexObsidian,
+                            focusedBorderColor = NeonCyan,
+                            unfocusedBorderColor = VexOutline,
+                            focusedTextColor = VexTextPrimary,
+                            unfocusedTextColor = VexTextPrimary,
+                            cursorColor = NeonCyan,
+                        )
+                        Surface(
+                            shape = RoundedCornerShape(22.dp),
+                            color = VexSurface,
+                            border = BorderStroke(1.2.dp, NeonCyan.copy(alpha = 0.65f)),
+                            modifier = Modifier.fillMaxWidth(),
+                        ) {
+                            Column(
+                                verticalArrangement = Arrangement.spacedBy(12.dp),
+                                modifier = Modifier.padding(16.dp),
+                            ) {
+                                Row(
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(10.dp),
+                                    modifier = Modifier.fillMaxWidth(),
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Rounded.SystemUpdate,
+                                        contentDescription = null,
+                                        tint = NeonCyan,
+                                        modifier = Modifier.size(22.dp),
+                                    )
+                                    Column(modifier = Modifier.weight(1f)) {
+                                        Text(
+                                            text = "Enviar actualización en vivo",
+                                            style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.ExtraBold),
+                                            color = NeonCyan,
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis,
+                                        )
+                                        Text(
+                                            text = if (latestRelease != null) {
+                                                "En vivo: v${latestRelease.versionName} (build ${latestRelease.versionCode}) · Tu app: v${BuildConfig.VERSION_NAME} (build ${BuildConfig.VERSION_CODE})"
+                                            } else {
+                                                "Tu app: v${BuildConfig.VERSION_NAME} (build ${BuildConfig.VERSION_CODE}) · Sin aviso activo"
+                                            },
+                                            style = MaterialTheme.typography.labelSmall,
+                                            color = VexTextSecondary,
+                                            maxLines = 2,
+                                        )
+                                    }
+                                }
+
+                                Row(
+                                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    modifier = Modifier.fillMaxWidth(),
+                                ) {
+                                    OutlinedTextField(
+                                        value = releaseVersionNameInput,
+                                        onValueChange = { releaseVersionNameInput = it.take(16); releaseError = null },
+                                        label = { Text("Versión", maxLines = 1) },
+                                        placeholder = { Text("1.1", color = VexTextMuted) },
+                                        singleLine = true,
+                                        shape = RoundedCornerShape(14.dp),
+                                        colors = fieldColors,
+                                        modifier = Modifier
+                                            .weight(1f)
+                                            .testTag("founder_release_version_name"),
+                                    )
+                                    OutlinedTextField(
+                                        value = releaseVersionCodeInput,
+                                        onValueChange = { releaseVersionCodeInput = it.filter(Char::isDigit).take(6); releaseError = null },
+                                        label = { Text("Build #", maxLines = 1) },
+                                        placeholder = { Text("2", color = VexTextMuted) },
+                                        singleLine = true,
+                                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                                        shape = RoundedCornerShape(14.dp),
+                                        colors = fieldColors,
+                                        modifier = Modifier
+                                            .weight(0.9f)
+                                            .testTag("founder_release_version_code"),
+                                    )
+                                    OutlinedButton(
+                                        onClick = {
+                                            val current = releaseVersionCodeInput.toIntOrNull() ?: BuildConfig.VERSION_CODE
+                                            releaseVersionCodeInput = (current + 1).toString()
+                                            releaseError = null
+                                        },
+                                        shape = RoundedCornerShape(12.dp),
+                                        border = BorderStroke(0.9.dp, NeonCyan.copy(alpha = 0.6f)),
+                                        modifier = Modifier.height(52.dp),
+                                    ) {
+                                        Text("+1", color = NeonCyan, fontWeight = FontWeight.Bold)
+                                    }
+                                }
+
+                                OutlinedTextField(
+                                    value = releaseUrlInput,
+                                    onValueChange = { releaseUrlInput = it.take(500); releaseError = null },
+                                    label = { Text("Enlace del APK (GitHub Release)", maxLines = 1) },
+                                    placeholder = { Text("https://github.com/.../VexLink-latest.apk", color = VexTextMuted) },
+                                    singleLine = true,
+                                    shape = RoundedCornerShape(14.dp),
+                                    colors = fieldColors,
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .testTag("founder_release_url_input"),
+                                )
+
+                                OutlinedTextField(
+                                    value = releaseNotesInput,
+                                    onValueChange = { releaseNotesInput = it.take(400) },
+                                    label = { Text("Novedades para el aviso", maxLines = 1) },
+                                    minLines = 2,
+                                    maxLines = 3,
+                                    shape = RoundedCornerShape(14.dp),
+                                    colors = fieldColors,
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .testTag("founder_release_notes_input"),
+                                )
+
+                                if (!releaseError.isNullOrBlank()) {
+                                    Text(
+                                        text = releaseError.orEmpty(),
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = NeonRose,
+                                    )
+                                }
+
+                                Button(
+                                    onClick = {
+                                        val code = releaseVersionCodeInput.toIntOrNull() ?: 0
+                                        val name = releaseVersionNameInput.trim()
+                                        val url = releaseUrlInput.trim()
+                                        when {
+                                            code < 1 -> releaseError = "Pon un número de build válido (ej. 2)."
+                                            name.isEmpty() -> releaseError = "Escribe el nombre de versión (ej. 1.1)."
+                                            !(url.startsWith("https://") || url.startsWith("http://")) ->
+                                                releaseError = "Pega el enlace https:// del archivo VexLink-latest.apk."
+                                            else -> {
+                                                releaseError = null
+                                                onPublishReleaseUpdate(code, name, releaseNotesInput, url)
+                                            }
+                                        }
+                                    },
+                                    shape = RoundedCornerShape(14.dp),
+                                    colors = ButtonDefaults.buttonColors(
+                                        containerColor = NeonCyan,
+                                        contentColor = VexObsidian,
+                                    ),
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .height(48.dp)
+                                        .testTag("founder_publish_release_button"),
+                                ) {
+                                    Icon(Icons.Rounded.SystemUpdate, contentDescription = null, modifier = Modifier.size(18.dp))
+                                    Spacer(modifier = Modifier.width(8.dp))
+                                    Text(
+                                        text = "Enviar actualización a todos",
+                                        style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.ExtraBold),
+                                        maxLines = 1,
+                                        softWrap = false,
+                                    )
+                                }
+                            }
+                        }
+                    }
+
                     // Live Global Announcement Banner Editor
                     item {
                         Surface(

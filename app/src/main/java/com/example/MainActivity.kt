@@ -515,6 +515,7 @@ private fun VexLinkMainShell(cloudUser: FirebaseUser?) {
                 cloudCreators = cloudCreators,
                 communityApps = cloudApps,
                 announcement = announcement,
+                latestRelease = latestRelease,
                 animateEffects = effectiveAnimations,
                 onBack = { showFounderPanel = false },
                 onToggleOwnFounderBadge = { enable ->
@@ -555,6 +556,9 @@ private fun VexLinkMainShell(cloudUser: FirebaseUser?) {
                 },
                 onSaveAnnouncement = { title, message, active ->
                     viewModel.adminSaveAnnouncement(title, message, active)
+                },
+                onPublishReleaseUpdate = { versionCode, versionName, notes, downloadUrl ->
+                    viewModel.adminPublishReleaseUpdate(versionCode, versionName, notes, downloadUrl)
                 },
                 onToggleAppFeatured = { app ->
                     viewModel.adminToggleAppFeatured(app)
