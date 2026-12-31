@@ -56,6 +56,8 @@ import com.example.ui.theme.VexSurface
 import com.example.ui.theme.VexTextSecondary
 import com.example.ui.VexViewModel
 import com.example.ui.auth.signOutFromVexLink
+import com.example.data.VexApp
+import com.example.ui.components.ApkDirectInstallOverlay
 import com.example.ui.components.CreatePostSheet
 import com.example.ui.components.GuestSignInModal
 import com.example.ui.components.HolidayEdgeLightsBorderOverlay
@@ -106,14 +108,20 @@ class MainActivity : ComponentActivity() {
 
 @Composable
 private fun VexLinkAppRoot() {
-    var currentUser by remember { mutableStateOf(Firebase.auth.currentUser) }
+    val context = LocalContext.current
+    val firebaseAuth = remember(context) { getFirebaseAuthOrNull(context) }
+    var currentUser by remember(firebaseAuth) { mutableStateOf(firebaseAuth?.currentUser) }
 
-    DisposableEffect(Unit) {
-        val listener = FirebaseAuth.AuthStateListener { auth ->
-            currentUser = auth.currentUser
+    DisposableEffect(firebaseAuth) {
+        if (firebaseAuth == null) {
+            onDispose { }
+        } else {
+            val listener = FirebaseAuth.AuthStateListener { auth ->
+                currentUser = auth.currentUser
+            }
+            firebaseAuth.addAuthStateListener(listener)
+            onDispose { firebaseAuth.removeAuthStateListener(listener) }
         }
-        Firebase.auth.addAuthStateListener(listener)
-        onDispose { Firebase.auth.removeAuthStateListener(listener) }
     }
 
     // Enter directly in Guest Mode when signed out; scope ViewModel cleanly per auth session
@@ -187,6 +195,7 @@ private fun VexLinkMainShell(cloudUser: FirebaseUser?) {
     val updateStatusMessage by viewModel.updateStatusMessage.collectAsStateWithLifecycle()
     val lastLiveSyncMillis by viewModel.lastLiveSyncMillis.collectAsStateWithLifecycle()
     var showFarewellPreview by remember { mutableStateOf(false) }
+    var activeInstallApp by remember { mutableStateOf<VexApp?>(null) }
 
     LaunchedEffect(vexPreferences) {
         viewModel.setInitialLocalPosts(vexPreferences.loadLocalPosts())
@@ -443,28 +452,8 @@ private fun VexLinkMainShell(cloudUser: FirebaseUser?) {
         }
     }
 
-    fun handleInstall(app: com.example.data.VexApp) {
-        viewModel.startInstall(app)
-        val unlocked = vexPreferences.recordInstallReward()
-        announceUnlocks(unlocked)
-        when (val outcome = ApkDownloadHelper.startAppDownload(context, app)) {
-            is ApkDownloadOutcome.DirectDownloadStarted -> {
-                scope.launch {
-                    snackbarHostState.showSnackbar("Descargando ${outcome.fileName} en Descargas de tu celular")
-                }
-            }
-            is ApkDownloadOutcome.ExternalLinkOpened -> {
-                scope.launch {
-                    snackbarHostState.showSnackbar("Abriendo descarga en ${outcome.platformName}")
-                }
-            }
-            is ApkDownloadOutcome.Error -> {
-                scope.launch {
-                    snackbarHostState.showSnackbar(outcome.message)
-                }
-            }
-            ApkDownloadOutcome.MetadataOnlyLocal -> Unit
-        }
+    fun handleInstall(app: VexApp) {
+        activeInstallApp = app
     }
 
     BackHandler(enabled = showLeaderboard || showFounderPanel || showCreatePost || showApkStudio || showPublisher || showSettings || showEditProfile || showPublishChoice || selectedCreator != null || selectedTab != VexTab.HOME) {
@@ -1274,10 +1263,16 @@ private fun VexLinkMainShell(cloudUser: FirebaseUser?) {
                     TextButton(
                         onClick = {
                             dismissedUpdateVersion = pendingRelease.versionCode
-                            try {
-                                uriHandler.openUri(pendingRelease.downloadUrl)
-                            } catch (_: Exception) {
-                            }
+                            activeInstallApp = VexApp(
+                                id = "vexlink_update_${pendingRelease.versionCode}",
+                                title = "VexLink",
+                                version = pendingRelease.versionName,
+                                category = "Utilidades",
+                                description = pendingRelease.notes,
+                                apkUrl = pendingRelease.downloadUrl,
+                                apkFileName = "VexLink-v${pendingRelease.versionName}.apk",
+                                apkSizeLabel = "Actualización",
+                            )
                         },
                     ) {
                         Text("Actualizar ahora", color = NeonEmerald, fontWeight = FontWeight.Bold)
@@ -1322,6 +1317,21 @@ private fun VexLinkMainShell(cloudUser: FirebaseUser?) {
                     scope.launch {
                         snackbarHostState.showSnackbar("¡Que este $displayYear sea de muchas bendiciones!")
                     }
+                }
+            },
+        )
+    }
+
+    val installingApp = activeInstallApp
+    if (installingApp != null) {
+        ApkDirectInstallOverlay(
+            app = installingApp,
+            onDismiss = { activeInstallApp = null },
+            onInstalledTriggered = { installed ->
+                if (!installed.id.startsWith("vexlink_update_")) {
+                    viewModel.startInstall(installed)
+                    val unlocked = vexPreferences.recordInstallReward()
+                    announceUnlocks(unlocked)
                 }
             },
         )

@@ -3,10 +3,13 @@ package com.example
 import android.content.Context
 import android.content.Intent
 import android.util.Log
+import com.google.firebase.Firebase
 import com.google.firebase.FirebaseApp
 import com.google.firebase.appcheck.FirebaseAppCheck
 import com.google.firebase.appcheck.debug.DebugAppCheckProviderFactory
 import com.google.firebase.appcheck.recaptcha.RecaptchaAppCheckProviderFactory
+import com.google.firebase.auth.FirebaseAuth
+import com.google.firebase.auth.auth
 
 private const val TAG = "AppCheckInit"
 private const val DEBUG_TOKEN_EXTRA = "FIREBASE_APPCHECK_DEBUG_TOKEN"
@@ -14,10 +17,29 @@ private const val DEBUG_STORE_PREFIX = "com.google.firebase.appcheck.debug.store
 private const val DEBUG_SECRET_KEY = "com.google.firebase.appcheck.debug.DEBUG_SECRET"
 private const val RECAPTCHA_SITE_KEY_RES = "recaptcha_site_key"
 
+/**
+ * Safely returns FirebaseAuth when FirebaseApp is initialized (i.e. google-services.json
+ * was included in the build). Returns null instead of crashing on splash if missing.
+ */
+fun getFirebaseAuthOrNull(context: Context): FirebaseAuth? = try {
+    if (FirebaseApp.getApps(context).isEmpty()) {
+        FirebaseApp.initializeApp(context)
+    }
+    if (FirebaseApp.getApps(context).isNotEmpty()) Firebase.auth else null
+} catch (e: Exception) {
+    Log.e(TAG, "FirebaseAuth unavailable (check app/google-services.json)", e)
+    null
+}
+
 fun configureAppCheck(context: Context, intent: Intent?) {
     try {
         if (FirebaseApp.getApps(context).isEmpty()) {
             FirebaseApp.initializeApp(context)
+        }
+
+        if (FirebaseApp.getApps(context).isEmpty()) {
+            Log.w(TAG, "FirebaseApp not initialized (app/google-services.json missing); skipping App Check.")
+            return
         }
 
         if (BuildConfig.DEBUG) {

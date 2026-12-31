@@ -126,7 +126,11 @@ fun attemptAutoSignIn(
     onUnauthenticated: () -> Unit,
     scope: CoroutineScope,
 ) {
-    if (Firebase.auth.currentUser != null) {
+    val auth = com.example.getFirebaseAuthOrNull(context) ?: run {
+        onUnauthenticated()
+        return
+    }
+    if (auth.currentUser != null) {
         onAuthSuccess()
         return
     }
@@ -148,7 +152,7 @@ fun attemptAutoSignIn(
             val cred = credentialManager.getCredential(activity, request).credential
             if (cred is CustomCredential && cred.type == TYPE_GOOGLE_ID_TOKEN_CREDENTIAL) {
                 val token = GoogleIdTokenCredential.createFrom(cred.data).idToken
-                Firebase.auth.signInWithCredential(GoogleAuthProvider.getCredential(token, null)).await()
+                auth.signInWithCredential(GoogleAuthProvider.getCredential(token, null)).await()
                 onAuthSuccess()
             } else {
                 onUnauthenticated()
@@ -190,10 +194,16 @@ private suspend fun finishFirebaseGoogleSignIn(
         if (idToken.isBlank()) {
             return Result.failure(IllegalStateException("Google no devolvió un token válido."))
         }
-        val authResult = Firebase.auth
+        val auth = com.example.getFirebaseAuthOrNull(activity)
+            ?: return Result.failure(
+                IllegalStateException(
+                    "Este APK no incluye app/google-services.json. Sube el archivo o el secret GOOGLE_SERVICES_JSON en GitHub para activar Google Sign-In."
+                )
+            )
+        val authResult = auth
             .signInWithCredential(GoogleAuthProvider.getCredential(idToken, null))
             .await()
-        if (authResult.user == null && Firebase.auth.currentUser == null) {
+        if (authResult.user == null && auth.currentUser == null) {
             return Result.failure(IllegalStateException("No se pudo confirmar tu sesión en Firebase."))
         }
         return Result.success(Unit)
@@ -238,6 +248,10 @@ fun onGoogleSignInClicked(
 ) {
     val activity = context.findActivity() ?: run {
         onAuthError("No se pudo abrir la ventana de Google. Cierra el diálogo e inténtalo otra vez.")
+        return
+    }
+    if (com.example.getFirebaseAuthOrNull(context) == null) {
+        onAuthError("Este APK no tiene configuración de Firebase (falta app/google-services.json al compilar).")
         return
     }
     val clientId = resolveDefaultWebClientId(context) ?: run {
@@ -299,7 +313,11 @@ fun signOutFromVexLink(
             } catch (e: Exception) {
                 Log.w("Auth", "Failed to clear credential state: ${e.message}")
             } finally {
-                Firebase.auth.signOut()
+                try {
+                    Firebase.auth.signOut()
+                } catch (e: Exception) {
+                    Log.w("Auth", "Firebase signOut skipped: ${e.message}")
+                }
                 onSignOutComplete()
             }
         }

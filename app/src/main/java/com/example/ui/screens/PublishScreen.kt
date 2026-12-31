@@ -1,5 +1,6 @@
 package com.example.ui.screens
 
+import android.net.Uri
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts
@@ -38,6 +39,7 @@ import androidx.compose.material.icons.rounded.AutoAwesome
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.Link
 import androidx.compose.material.icons.rounded.RocketLaunch
+import androidx.compose.material.icons.rounded.Shield
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CircularProgressIndicator
@@ -70,8 +72,11 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.example.data.APP_CATEGORIES
+import com.example.data.ApkSecurityReport
+import com.example.data.ApkSecurityScanner
 import com.example.data.ImageUtils
 import com.example.data.detectDownloadSource
+import com.example.ui.components.ApkSecurityScanDialog
 import com.example.ui.theme.NeonCyan
 import com.example.ui.theme.NeonEmerald
 import com.example.ui.theme.NeonRose
@@ -84,6 +89,7 @@ import com.example.ui.theme.VexSurfaceHigh
 import com.example.ui.theme.VexTextMuted
 import com.example.ui.theme.VexTextPrimary
 import com.example.ui.theme.VexTextSecondary
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
 @OptIn(ExperimentalLayoutApi::class)
@@ -124,11 +130,63 @@ fun PublishScreen(
     var apkUrl by remember { mutableStateOf("") }
     var apkFileName by remember { mutableStateOf("") }
     var apkSizeLabel by remember { mutableStateOf("") }
+    var selectedApkUri by remember { mutableStateOf<Uri?>(null) }
     // Dual publisher tab: 0 = Archivo .apk local, 1 = Enlace externo (MediaFire / Drive / MEGA)
     var downloadMethodTab by remember { mutableIntStateOf(0) }
     var iconBase64 by remember { mutableStateOf<String?>(null) }
     val screenshots = remember { mutableStateListOf<String>() }
     var validationError by remember { mutableStateOf<String?>(null) }
+
+    // VexShield pre-publish security scan state
+    var showSecurityDialog by remember { mutableStateOf(false) }
+    var isScanningApk by remember { mutableStateOf(false) }
+    var scanProgress by remember { mutableStateOf(0f) }
+    var scanStatusLabel by remember { mutableStateOf("Iniciando análisis…") }
+    var scanReport by remember { mutableStateOf<ApkSecurityReport?>(null) }
+    var pendingPublishAction by remember { mutableStateOf<(() -> Unit)?>(null) }
+
+    fun startSecurityVerification(
+        localUri: Uri?,
+        urlToScan: String,
+        displayName: String,
+        publishAction: () -> Unit,
+    ) {
+        pendingPublishAction = publishAction
+        scanReport = null
+        scanProgress = 0.08f
+        scanStatusLabel = "Preparando inspección de seguridad…"
+        isScanningApk = true
+        showSecurityDialog = true
+
+        scope.launch {
+            scanProgress = 0.25f
+            scanStatusLabel = "Comprobando cabecera e integridad…"
+            delay(380L)
+
+            scanProgress = 0.55f
+            scanStatusLabel = if (localUri != null) {
+                "Analizando estructura interna y permisos del APK…"
+            } else {
+                "Evaluando origen, protocolo y patrones del enlace…"
+            }
+            val result = if (localUri != null) {
+                ApkSecurityScanner.scanLocalApk(context, localUri, displayName)
+            } else if (urlToScan.isNotBlank()) {
+                ApkSecurityScanner.scanExternalUrl(urlToScan, displayName)
+            } else {
+                ApkSecurityScanner.scanExternalUrl("https://vexlink.app/$displayName", displayName)
+            }
+            delay(420L)
+
+            scanProgress = 0.85f
+            scanStatusLabel = "Generando informe VexShield…"
+            delay(340L)
+
+            scanProgress = 1f
+            scanReport = result
+            isScanningApk = false
+        }
+    }
 
     // Zero-permission Android Photo Picker for App Icon
     val iconPicker = rememberLauncherForActivityResult(
@@ -162,6 +220,7 @@ fun PublishScreen(
         contract = ActivityResultContracts.OpenDocument()
     ) { uri ->
         if (uri != null) {
+            selectedApkUri = uri
             val (name, sizeLabel) = ImageUtils.readDocumentMetadata(context, uri)
             apkFileName = name
             apkSizeLabel = sizeLabel
@@ -619,6 +678,7 @@ fun PublishScreen(
                                     }
                                     IconButton(
                                         onClick = {
+                                            selectedApkUri = null
                                             apkFileName = ""
                                             apkSizeLabel = ""
                                         }
@@ -707,23 +767,36 @@ fun PublishScreen(
                             validationError = "Pega un enlace válido que empiece con https:// (MediaFire, Drive, MEGA o GitHub)."
                         else -> {
                             validationError = null
+                            val cleanVersion = version.trim().ifBlank { "1.0.0" }
+                            val resolvedFileName = apkFileName.ifBlank {
+                                "${cleanTitle.lowercase().replace(" ", "-")}-$cleanVersion.apk"
+                            }
+                            val resolvedUrl = if (downloadMethodTab == 1) cleanUrl else ""
                             val presetKey = when {
                                 screenshots.isNotEmpty() || iconBase64 != null -> ""
                                 category == "Audio & Video" -> "soundpulse"
                                 category == "Seguridad" -> "netshield"
                                 else -> "hyperlauncher"
                             }
-                            onPublish(
-                                cleanTitle,
-                                version.trim().ifBlank { "1.0.0" },
-                                category,
-                                cleanDesc,
-                                if (downloadMethodTab == 1) cleanUrl else "",
-                                apkFileName.ifBlank { "${cleanTitle.lowercase().replace(" ", "-")}-${version.trim().ifBlank { "1.0.0" }}.apk" },
-                                apkSizeLabel.ifBlank { "12.0 MB" },
-                                iconBase64,
-                                screenshots.toList(),
-                                presetKey,
+                            val publishCallback: () -> Unit = {
+                                onPublish(
+                                    cleanTitle,
+                                    cleanVersion,
+                                    category,
+                                    cleanDesc,
+                                    resolvedUrl,
+                                    resolvedFileName,
+                                    apkSizeLabel.ifBlank { "12.0 MB" },
+                                    iconBase64,
+                                    screenshots.toList(),
+                                    presetKey,
+                                )
+                            }
+                            startSecurityVerification(
+                                localUri = if (downloadMethodTab == 0) selectedApkUri else null,
+                                urlToScan = resolvedUrl,
+                                displayName = resolvedFileName,
+                                publishAction = publishCallback,
                             )
                         }
                     }
@@ -753,7 +826,46 @@ fun PublishScreen(
                 }
             }
 
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.Center,
+                modifier = Modifier.fillMaxWidth(),
+            ) {
+                Icon(
+                    imageVector = Icons.Rounded.Shield,
+                    contentDescription = null,
+                    tint = NeonEmerald,
+                    modifier = Modifier.size(14.dp),
+                )
+                Spacer(modifier = Modifier.width(6.dp))
+                Text(
+                    text = "Protegido con VexShield · Verificamos cada APK antes de publicar",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = VexTextMuted,
+                )
+            }
+
             Spacer(modifier = Modifier.height(24.dp))
         }
+    }
+
+    if (showSecurityDialog) {
+        ApkSecurityScanDialog(
+            isScanning = isScanningApk,
+            scanProgress = scanProgress,
+            scanStatusLabel = scanStatusLabel,
+            report = scanReport,
+            onCancel = {
+                showSecurityDialog = false
+                isScanningApk = false
+                pendingPublishAction = null
+            },
+            onConfirmPublish = {
+                val action = pendingPublishAction
+                showSecurityDialog = false
+                pendingPublishAction = null
+                action?.invoke()
+            },
+        )
     }
 }
